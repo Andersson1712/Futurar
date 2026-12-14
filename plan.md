@@ -16,9 +16,14 @@ Leyenda:
 
 ## Estado actual
 
-- Fase activa: **Fase 8 — Observabilidad y operación**
-- Última tarea cerrada: CORS PATCH + templates rescatados (PR #43/#44 a dev)
-- Próxima tarea: SPEC-029B Presentaciones (spec pendiente) — SPEC-026 en pausa per owner; PR #39 (dev→main) pendiente de review humana
+- Fase activa: **Fase 9 — Post-MVP / norte** (Fase 8 cerrada; follow-ups de 027 en backlog)
+- Última tarea: auditoría de estado 2026-11-22 (read-only) + sync de plan/memoria
+- Verificado: `dev` limpio y CI verde; frontend 27 archivos/133 tests + typecheck + check:supabase;
+  backend 61 suites/326 tests. `main` 44 commits atrás.
+- Tarea activa: ninguna implementación en curso. SPEC-029B Presentaciones está aprobada (2026-11-23) y **sin iniciar**: no existe módulo `presentations`, ni prompts, ni migración `0011`, ni flag.
+- Pendientes operativos: PR #39 (dev→main) y #59 (docs) verdes/mergeable esperando review;
+  aplicar 0010; rotar Gemini key; bucket `book-images` (+`designs/`); `AI_SECRETS_MASTER_KEY`;
+  flags nuevos en `.env.example`; privacidad OpenRouter.
 - Rama de integración: `dev` (protegida con CI); `main` congelada y protegida.
 
 ---
@@ -108,7 +113,7 @@ Leyenda:
 - [x] SPEC-011: Fix pointerdown con data-option
 - [x] SPEC-011: Cancelar timer del barrido al interactuar
 - [x] SPEC-011: Test: foco en A, click en B → selecciona B
-- [ ] SPEC-015: Modos por perfil (movido desde SPEC-011)
+- [x] SPEC-015: Modos por perfil (movido desde SPEC-011; implementado)
 
 ### EPIC 4.2 — Scroll bloqueado
 - [x] SPEC-012: Quitar overflow:hidden global
@@ -191,7 +196,7 @@ Leyenda:
 - [x] SPEC-023: CRUD de acciones y opciones (backend; editor docente migrado)
 - [x] SPEC-023: Permisos por perfil (`profile_actions`/`profile_option_items`)
 - [x] SPEC-023B: Límites por pantalla/acción/página (max_enabled, paginación) — merge #29
-- [x] SPEC-023C: Catálogo introductorio global para docentes nuevos (PR #40 abierto)
+- [x] SPEC-023C: Catálogo introductorio global para docentes nuevos (merge #40)
 - [x] Intro seed aplicado vía service key (79 ítems, 2026-10-03); migraciones 0000→0009 verificadas aplicadas (futurar-migrations-all.sql + 0009) — pendiente descartado
 
 ---
@@ -243,8 +248,9 @@ Leyenda:
 
 ### EPIC 9.1 — Nuevos verticales
 - [x] SPEC-029: Diseños (flyers) — framework de verticales + primer vertical (merge #38)
-- [ ] SPEC-029: Presentaciones (follow-up 029B)
+- [ ] SPEC-029B: Presentaciones (aprobada 2026-11-23; sin iniciar)
 - [ ] SPEC-029: Comunicación (cómo me siento, pedir ayuda, etc.) (follow-up 029C)
+- [ ] SPEC-029D (propuesta): dedicatoria y favoritos para diseños (hoy solo libros)
 
 ### EPIC 9.2 — TTS es-AR
 - [ ] SPEC-030: Evaluar Google Cloud TTS / ElevenLabs
@@ -264,6 +270,20 @@ Leyenda:
 - [ ] SPEC-033C: Budgets por tenant (follow-up, solo registro en 033)
 
 ---
+
+## Deuda verificada — auditoría 2026-11-22
+
+- [ ] Ops: aplicar `0010_openrouter.sql` (MEMORY solo certifica 0000–0009) y documentar
+  `DESIGN_ENDPOINTS_ENABLED`, `DESIGN_IMAGES_ENABLED`, `OPENROUTER_ENABLED` y `LOG_LEVEL`
+  en `backend/.env.example` (hoy no figuran).
+- [ ] Seguridad: rotar Gemini key (SPEC-001), `AI_SECRETS_MASTER_KEY`, bucket `book-images`
+  (+ prefijo `designs/`) y revisión de privacidad antes de OpenRouter fuera de dev.
+- [ ] Propósito: los diseños no se pueden dedicar ni marcar favoritos (`backendDesigns`
+  fija `dedication_*: null`, `is_favorite: false`; el lector exige `bookId`) → SPEC-029D.
+- [ ] Docs: README/README.es/architecture dicen "Gemini" y "migraciones 0001→0008"
+  (real: Gemini + OpenRouter, hasta 0010); specs mergeadas siguen en `Status: proposed`.
+- [ ] Legacy `stories`/`usage_sessions` siguen read-only sin SPEC de migración/limpieza.
+- [x] Drift del roadmap corregido: SPEC-015 marcado, 023C registrado, PRs verificados.
 
 ## Reglas de secuencia
 
@@ -300,12 +320,14 @@ Leyenda:
 | SPEC-022 | Contactos, dedicatorias y favoritos | implementado | owner | 2026-10-03 |
 | SPEC-023 | Catálogo acciones/opciones + permisos | implementado | owner | 2026-10-03 |
 | SPEC-023B | Límites por pantalla + paginación wizard | implementado (#29) | owner | 2026-10-03 |
+| SPEC-023C | Catálogo introductorio + cuotas por docente | implementado (#40) | owner | 2026-10-03 |
 | SPEC-024 | Git flow, commitlint, templates, CODEOWNERS | implementado (#33/#35) | owner | 2026-10-03 |
 | SPEC-025 | Documentación pública + ADRs + guías | implementado (#31) | owner | 2026-10-03 |
 | SPEC-026 | Licencia, versionado y publicación | en pausa per owner | — | — |
 | SPEC-027 | Observabilidad backend (correlation, pino, métricas, health) | implementado (#34) | owner | 2026-10-03 |
 | SPEC-028 | Integración + E2E backend con proveedor mockeado | implementado (#37) | owner | 2026-10-03 |
 | SPEC-029 | Verticales: framework + Diseños (flyers) | implementado (#38) | owner | 2026-10-03 |
+| SPEC-029B | Presentaciones (texto, tercer vertical) | aprobado; sin iniciar | owner | 2026-11-23 |
 | SPEC-033 | OpenRouter multi-modelo (allowlist curada) | implementado (#41) | owner | 2026-10-03 |
 
 ## Notas

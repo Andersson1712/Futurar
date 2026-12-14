@@ -1,6 +1,6 @@
 # SPEC-028 — Backend integration and E2E hardening
 
-- Status: **proposed** (SPEC-026 on hold per owner; next after SPEC-027)
+- Status: **implemented** (merged #37)
 - Depends on: SPEC-002 (AiModule), SPEC-004/005 (prompts/validation), SPEC-006/007 (jobs/SSE), SPEC-008 (persistence), SPEC-027 (observability)
 - Follow-ups: Supabase testcontainer E2E, OpenTelemetry SDK, persistent metrics
 

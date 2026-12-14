@@ -1,6 +1,6 @@
 # SPEC-023C — Introductory catalog for new teachers
 
-- Status: **proposed**
+- Status: **implemented** (merged #40, 2026-10-03)
 - Depends on: SPEC-023 (catalog + seedProfileDefaults), SPEC-023B (levels),
   the 79-item introductory seed (applied 2026-10-03 via service key)
 - Follow-ups: none (029B Presentaciones next in roadmap)

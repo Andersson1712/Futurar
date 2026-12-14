@@ -1,6 +1,6 @@
 # SPEC-029 — New verticals: framework + Diseños (flyers)
 
-- Status: **proposed** (SPEC-026 on hold, SPEC-028 PR #37 open)
+- Status: **implemented** (merged #38)
 - Depends on: SPEC-002 (AiModule/ports), SPEC-004/005 (prompts/validation),
   SPEC-006/007 (jobs/SSE), SPEC-008 (book persistence pattern),
   SPEC-023 (actions catalog), SPEC-027 (correlation/metrics)
