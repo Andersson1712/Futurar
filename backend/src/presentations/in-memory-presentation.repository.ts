@@ -7,13 +7,11 @@ import type {
   StoredPresentationSummary,
 } from './presentation.repository';
 
-interface StoredRecord extends StoredPresentation {}
-
 @Injectable()
 export class InMemoryPresentationRepository implements PresentationRepository {
-  private readonly presentations = new Map<string, StoredRecord>();
+  private readonly presentations = new Map<string, StoredPresentation>();
 
-  async save(input: SavePresentationInput): Promise<StoredPresentation> {
+  save(input: SavePresentationInput): Promise<StoredPresentation> {
     const jobId = input.audit.generationJobId;
 
     if (jobId) {
@@ -21,11 +19,11 @@ export class InMemoryPresentationRepository implements PresentationRepository {
         (record) => record.version.audit.generationJobId === jobId,
       );
 
-      if (existing) return existing;
+      if (existing) return Promise.resolve(existing);
     }
 
     const now = new Date();
-    const record: StoredRecord = {
+    const record: StoredPresentation = {
       id: randomUUID(),
       userId: input.userId,
       profileId: input.profileId,
@@ -46,42 +44,44 @@ export class InMemoryPresentationRepository implements PresentationRepository {
 
     this.presentations.set(record.id, record);
 
-    return record;
+    return Promise.resolve(record);
   }
 
-  async findById(
+  findById(
     presentationId: string,
     userId: string,
   ): Promise<StoredPresentation | undefined> {
     const record = this.presentations.get(presentationId);
 
     if (!record || record.userId !== userId || record.deletedAt) {
-      return undefined;
+      return Promise.resolve(undefined);
     }
 
-    return record;
+    return Promise.resolve(record);
   }
 
-  async listByUser(
+  listByUser(
     userId: string,
     profileId?: string,
   ): Promise<StoredPresentationSummary[]> {
-    return [...this.presentations.values()]
-      .filter(
-        (record) =>
-          record.userId === userId &&
-          !record.deletedAt &&
-          (profileId === undefined || record.profileId === profileId),
-      )
-      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
-      .map((record) => toSummary(record));
+    return Promise.resolve(
+      [...this.presentations.values()]
+        .filter(
+          (record) =>
+            record.userId === userId &&
+            !record.deletedAt &&
+            (profileId === undefined || record.profileId === profileId),
+        )
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+        .map((record) => toSummary(record)),
+    );
   }
 
-  async softDelete(presentationId: string, userId: string): Promise<boolean> {
+  softDelete(presentationId: string, userId: string): Promise<boolean> {
     const record = this.presentations.get(presentationId);
 
     if (!record || record.userId !== userId || record.deletedAt) {
-      return false;
+      return Promise.resolve(false);
     }
 
     const now = new Date();
@@ -91,7 +91,7 @@ export class InMemoryPresentationRepository implements PresentationRepository {
       updatedAt: now,
     });
 
-    return true;
+    return Promise.resolve(true);
   }
 }
 

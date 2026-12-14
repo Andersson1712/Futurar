@@ -108,7 +108,10 @@ describe('PresentationOutputValidator', () => {
   it('blocks content for the selected audience', () => {
     const payload = deck(3, 'La muerte y los volcanes');
 
-    expectCode(() => validator.validate(payload, 'child', 3), 'CONTENT_BLOCKED');
+    expectCode(
+      () => validator.validate(payload, 'child', 3),
+      'CONTENT_BLOCKED',
+    );
   });
 
   it('allows the same word for an adult audience', () => {

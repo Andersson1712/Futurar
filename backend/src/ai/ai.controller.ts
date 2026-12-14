@@ -77,8 +77,7 @@ export class AiController {
     @Optional()
     @Inject(PRESENTATION_GENERATION_USE_CASE)
     private readonly presentationGeneration:
-      | PresentationGenerationUseCase
-      | undefined,
+      PresentationGenerationUseCase | undefined,
     private readonly jobStatusStream: JobStatusStream,
   ) {}
 

@@ -23,9 +23,7 @@ import {
 import { toJobStatusDto } from './job-status.mapper';
 
 @Injectable()
-export class PresentationGenerationService
-  implements PresentationGenerationUseCase
-{
+export class PresentationGenerationService implements PresentationGenerationUseCase {
   constructor(
     private readonly validator: PresentationOutputValidator,
     private readonly configService: ConfigService,

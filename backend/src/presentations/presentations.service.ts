@@ -128,11 +128,7 @@ export class PresentationsService {
     );
 
     if (!presentation) {
-      throw new AiErrorException(
-        404,
-        'NOT_FOUND',
-        'Presentation not found',
-      );
+      throw new AiErrorException(404, 'NOT_FOUND', 'Presentation not found');
     }
 
     return toDetailDto(presentation);
@@ -142,11 +138,7 @@ export class PresentationsService {
     const deleted = await this.presentations.softDelete(presentationId, userId);
 
     if (!deleted) {
-      throw new AiErrorException(
-        404,
-        'NOT_FOUND',
-        'Presentation not found',
-      );
+      throw new AiErrorException(404, 'NOT_FOUND', 'Presentation not found');
     }
   }
 }

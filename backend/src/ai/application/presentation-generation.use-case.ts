@@ -11,8 +11,7 @@ export const PRESENTATION_JOB_QUEUE = Symbol('PRESENTATION_JOB_QUEUE');
 
 export const PRESENTATION_GENERATION_QUEUE = 'presentation-generation';
 
-export interface PresentationGenerationCommand
-  extends GeneratePresentationRequestDto {
+export interface PresentationGenerationCommand extends GeneratePresentationRequestDto {
   userId: string;
   /** SPEC-027: end-to-end correlation id (never persisted, logs only). */
   correlationId?: string;

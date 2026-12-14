@@ -81,12 +81,18 @@ describe('InMemoryPresentationRepository', () => {
       }),
     );
 
-    expect(await repository.listByUser('teacher-1', 'profile-1')).toHaveLength(1);
+    expect(await repository.listByUser('teacher-1', 'profile-1')).toHaveLength(
+      1,
+    );
 
     await repository.softDelete(withProfile.id, 'teacher-1');
 
-    expect(await repository.listByUser('teacher-1', 'profile-1')).toHaveLength(0);
-    expect(await repository.findById(withProfile.id, 'teacher-1')).toBeUndefined();
+    expect(await repository.listByUser('teacher-1', 'profile-1')).toHaveLength(
+      0,
+    );
+    expect(
+      await repository.findById(withProfile.id, 'teacher-1'),
+    ).toBeUndefined();
   });
 
   it('refuses to soft-delete somebody else presentation', async () => {

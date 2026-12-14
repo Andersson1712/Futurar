@@ -14,8 +14,7 @@ export type PresentationAudience = (typeof PRESENTATION_AUDIENCES)[number];
  * cognitive load stay predictable. A free slider was explicitly rejected.
  */
 export const PRESENTATION_SLIDE_COUNTS = [3, 5, 8] as const;
-export type PresentationSlideCount =
-  (typeof PRESENTATION_SLIDE_COUNTS)[number];
+export type PresentationSlideCount = (typeof PRESENTATION_SLIDE_COUNTS)[number];
 
 export const PRESENTATION_DEFAULT_SLIDE_COUNT: PresentationSlideCount = 5;
 export const PRESENTATION_DEFAULT_AUDIENCE: PresentationAudience = 'child';

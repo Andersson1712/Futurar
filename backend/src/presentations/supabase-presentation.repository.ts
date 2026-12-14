@@ -172,9 +172,7 @@ export class SupabasePresentationRepository implements PresentationRepository {
       query = query.eq('profile_id', profileId);
     }
 
-    const response = (await query) as unknown as RowResponse<
-      PresentationRow[]
-    >;
+    const response = (await query) as unknown as RowResponse<PresentationRow[]>;
 
     if (response.error) {
       throw persistenceUnavailable();

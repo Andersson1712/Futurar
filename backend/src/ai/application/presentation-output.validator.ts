@@ -112,7 +112,10 @@ export class PresentationOutputValidator {
     this.assertConsecutiveSlideNumbers(dto.slides);
 
     this.assertNoBlockedTerms(
-      [dto.title, ...dto.slides.flatMap((slide) => [slide.title, ...slide.bullets])],
+      [
+        dto.title,
+        ...dto.slides.flatMap((slide) => [slide.title, ...slide.bullets]),
+      ],
       audience,
     );
 
