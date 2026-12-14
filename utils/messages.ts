@@ -157,6 +157,15 @@ export const TRANSLATIONS = {
 
   'library.favorites': 'Favoritos',
   'library.all': 'Todos',
+  'presentation.close': 'Cerrar',
+  'presentation.closeHint': 'Salir de la presentación',
+  'presentation.previous': 'Anterior',
+  'presentation.previousHint': 'Ir a la diapositiva anterior',
+  'presentation.next': 'Siguiente',
+  'presentation.nextHint': 'Ir a la diapositiva siguiente',
+  'presentation.listen': 'Escuchar',
+  'presentation.listenHint': 'Leer esta diapositiva en voz alta',
+  'presentation.page': 'Página {current} de {total}',
 
   'config.customStructurePrivacy': 'Lo que escribas acá viaja al generador de IA con tu pedido. Evitá nombres reales, escuelas, direcciones u otros datos personales.',
 } as const;
