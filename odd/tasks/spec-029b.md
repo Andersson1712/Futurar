@@ -78,10 +78,10 @@ S11. Verificación: `npm test`, `npm run test:e2e`, `npm run build`,
 
 | ID | Tarea | Specs | Ruta | Commit |
 | --- | --- | --- | --- | --- |
-| 029B-1 | Prompts `presentation/v1` + tipos de dominio + parser/validator | S2, S3, S4 | worker backend | — |
-| 029B-2 | Módulo `presentations` (controller/service/DTO/repository) + wiring + flag de boot | S1, S4, S6, S7 | worker backend | — |
-| 029B-3 | Migración `0011_presentations.sql` | S5 | inline (parent) | — |
-| 029B-4 | `services/backendPresentations.ts` + tests | S8 | worker frontend | — |
+| 029B-1 | Prompts `presentation/v1` + tipos de dominio + parser/validator | S2, S3, S4 | inline (parent; writers sin raíz Git) | a28a2b2 |
+| 029B-2 | Módulo `presentations` (controller/service/DTO/repository) + wiring + flag de boot | S1, S4, S6, S7 | inline (parent) | a28a2b2 |
+| 029B-3 | Migración `0011_presentations.sql` | S5 | inline (parent) | a28a2b2 |
+| 029B-4 | `services/backendPresentations.ts` + tests | S8 | inline (parent) | 8d75f19 |
 | 029B-5 | Wizard en `StudentApp` (pasos + input de texto que pausa el barrido) | S8 | worker frontend | — |
 | 029B-6 | `PresentationReader` + claves i18n en `utils/messages.ts` | S9, S10 | worker frontend | — |
 | 029B-7 | Merge en biblioteca (`StudentLibrary`) con tipo propio | S10 | worker frontend | — |
@@ -110,3 +110,17 @@ L4 (2026-12-13, parent, boundary): la política de seguridad del harness
 rechaza toda lectura o escritura que nombre `backend/.env.example` y
 `backend/.env`; 029B-2 y el habilitado de IA en dev no pueden tocar esos
 archivos. Requiere decisión del owner.
+
+L5 (2026-12-13, parent, boundary): los `gentle-ai-worker` no arrancan en
+esta sesión — el cwd es `/home/go-developer/Escritorio/Futurar`, que no
+es la raíz Git del repo, y el bootstrap del writer exige la raíz original
+segura (`Writer bootstrap requires the original safe project root`). El
+carril se hizo inline. Para delegar de nuevo, abrir la sesión en
+`/home/go-developer/Escritorio/Futurar/Futurar`.
+
+L6 (2026-12-13, parent, evidence): commits 8fbfb68 (docs/roadmap),
+a28a2b2 (backend SPEC-029B), 8d75f19 (servicio frontend). Verificado:
+`npm run build` (backend) limpio; jest backend 63 suites / 347 tests
+verdes; vitest `services/backendPresentations.test.ts` 5/5; `tsc --noEmit`
+frontend limpio. Pendiente de la Fase 029B: 029B-5 a 029B-7 (UI) y
+029B-8/029B-9.
