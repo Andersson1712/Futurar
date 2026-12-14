@@ -40,4 +40,4 @@
 - [ ] Add `DESIGN_ENDPOINTS_ENABLED`/`DESIGN_IMAGES_ENABLED`/`OPENROUTER_ENABLED` to `backend/.env.example`.
 - [ ] PR #39 (dev→main) and #59 (docs/dev-onboarding): green+mergeable, awaiting review/merge.
 - [ ] Decide + spec designs dedication/favorites (SPEC-029D) so the purpose holds beyond books.
-- [ ] SPEC-029B presentations approved 2026-11-23, **not started** (verified 2026-12-13: no `presentations` module, prompts, `0011`, flag); then 029C, 031 export, 030 TTS es-AR, 032, 033B/C; 026 paused.
+- [ ] SPEC-029B presentaciones approved 2026-11-23 and **implemented** on `feat/spec-029b-presentations` (backend pipeline + API + `0011`, reader, wizard, library, e2e); pending PR and the owner applying `0011` + `PRESENTATION_ENDPOINTS_ENABLED`; then 029C, 031 export, 030 TTS es-AR, 032, 033B/C; 026 paused.

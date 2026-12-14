@@ -248,7 +248,7 @@ Leyenda:
 
 ### EPIC 9.1 — Nuevos verticales
 - [x] SPEC-029: Diseños (flyers) — framework de verticales + primer vertical (merge #38)
-- [ ] SPEC-029B: Presentaciones (aprobada 2026-11-23; sin iniciar)
+- [ ] SPEC-029B: Presentaciones (implementada en `feat/spec-029b-presentations`; pendiente PR, e2e y aplicar `0011`)
 - [ ] SPEC-029: Comunicación (cómo me siento, pedir ayuda, etc.) (follow-up 029C)
 - [ ] SPEC-029D (propuesta): dedicatoria y favoritos para diseños (hoy solo libros)
 
@@ -327,7 +327,7 @@ Leyenda:
 | SPEC-027 | Observabilidad backend (correlation, pino, métricas, health) | implementado (#34) | owner | 2026-10-03 |
 | SPEC-028 | Integración + E2E backend con proveedor mockeado | implementado (#37) | owner | 2026-10-03 |
 | SPEC-029 | Verticales: framework + Diseños (flyers) | implementado (#38) | owner | 2026-10-03 |
-| SPEC-029B | Presentaciones (texto, tercer vertical) | aprobado; sin iniciar | owner | 2026-11-23 |
+| SPEC-029B | Presentaciones (texto, tercer vertical) | implementado en rama; pendiente PR | owner | 2026-11-23 |
 | SPEC-033 | OpenRouter multi-modelo (allowlist curada) | implementado (#41) | owner | 2026-10-03 |
 
 ## Notas

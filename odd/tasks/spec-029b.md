@@ -82,10 +82,10 @@ S11. Verificación: `npm test`, `npm run test:e2e`, `npm run build`,
 | 029B-2 | Módulo `presentations` (controller/service/DTO/repository) + wiring + flag de boot | S1, S4, S6, S7 | inline (parent) | a28a2b2 |
 | 029B-3 | Migración `0011_presentations.sql` | S5 | inline (parent) | a28a2b2 |
 | 029B-4 | `services/backendPresentations.ts` + tests | S8 | inline (parent) | 8d75f19 |
-| 029B-5 | Wizard en `StudentApp` (pasos + input de texto que pausa el barrido) | S8 | worker frontend | — |
+| 029B-5 | Wizard en `StudentApp` (pasos + input de texto que pausa el barrido) | S8 | inline (parent) | 23fe3b2 |
 | 029B-6 | `PresentationReader` + claves i18n en `utils/messages.ts` | S9, S10 | inline (parent) | 66c9b17 |
-| 029B-7 | Merge en biblioteca (`StudentLibrary`) con tipo propio | S10 | worker frontend | — |
-| 029B-8 | Verificación completa (suite, e2e, build, lint, typecheck) | S11 | inline (parent) | — |
+| 029B-7 | Merge en biblioteca (`StudentLibrary`) con tipo propio | S10 | inline (parent) | 23fe3b2 |
+| 029B-8 | Verificación completa (suite, e2e, build, lint, typecheck) | S11 | inline (parent) | 23fe3b2+ |
 | 029B-9 | Docs (`plan.md`, `MEMORY.md`, OpenAPI) + push/PR | S11 | owner | — |
 
 ## Log
@@ -130,3 +130,39 @@ L7 (2026-12-13, parent, pending): quedan 029B-5 (wizard en
 `StudentApp.tsx`) y 029B-7 (merge en `StudentLibrary.tsx`), más 029B-8
 (verificación completa: e2e, lint backend) y 029B-9 (docs/PR). El lector
 existe pero todavía no tiene entrada en el wizard.
+
+L8 (2026-12-13, parent, evidence): 029B-5 y 029B-7 cerrados en `23fe3b2`
+(opción de menú Presentación, pasos purpose/topic/slides/style, formulario
+de tema que reemplaza la grilla de barrido mientras tiene foco, generación
+hacia el lector, y presentaciones mergeadas read-only en la biblioteca con
+su propio camino de detalle). Extendidas las uniones persistidas de
+`progressStore` y de la config de historia al nuevo vertical.
+
+L9 (2026-12-13, parent, evidence): verificación 029B-8. Backend:
+`npm run lint` limpio (`0adb9f1`-style pass en el commit siguiente),
+`npm run build` limpio, jest 63 suites / 347 tests. Frontend: `tsc --noEmit`
+limpio, vitest 29 archivos / 145 tests, `npm run build` OK (solo el warning
+preexistente de chunk >500 kB), `check:supabase` OK. E2E Playwright:
+ver resultado del job lanzado junto a este registro.
+
+L10 (2026-12-13, parent, boundary): el owner editó `backend/.env.example`
+(`AI_ENDPOINTS_ENABLED` y `BOOK_IMAGES_ENABLED` a `true`) en vez de
+`backend/.env`. `.env.example` es la plantilla versionada y el backend NO la
+lee: la IA sigue apagada hasta que el cambio vaya a `backend/.env`. Pendiente
+también agregar a la plantilla `DESIGN_ENDPOINTS_ENABLED`,
+`PRESENTATION_ENDPOINTS_ENABLED` y `LOG_LEVEL`.
+
+L11 (2026-12-13, parent, evidence): 029B-8 cerrado. `npm run lint` (backend)
+limpio; `npm run build` (backend) limpio; jest 63 suites / 347 tests;
+`tsc --noEmit` limpio; vitest 29 archivos / 145 tests; `npm run build`
+(frontend) OK con el warning preexistente de chunk >500 kB; `check:supabase`
+OK. E2E nuevo `e2e/presentation-entry.spec.ts` (wizard → lector, biblioteca,
+error localizado) 6/6. Suite e2e completa: 26 passed, 1 skipped, 1 failed por
+un timeout de página en blanco en `student-entry.spec.ts` (desktop); ese
+spec pasa 4/4 aislado y el mismo síntoma apareció antes en otro test y se
+curó al reintentar: es flake de arranque bajo 4 workers, no del vertical.
+
+L12 (2026-12-13, parent, pending): queda 029B-9 — PR de
+`feat/spec-029b-presentations` a `dev`, actualizar el registro de SPECs al
+mergear y que el owner aplique `0011_presentations.sql` y prenda
+`PRESENTATION_ENDPOINTS_ENABLED` en `backend/.env`.
