@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { listActiveProfiles, listProfileOptions, mapProfileSettings, mapProfileToStudent } from '../services/backendProfiles';
 import ScanningGrid from './ScanningGrid';
 import StoryReader from './StoryReader';
+import PresentationReader from './PresentationReader';
 import StoryDetails from './StoryDetails';
 import StudentLibrary from './StudentLibrary';
 import FloatingControls from './FloatingControls';
@@ -28,6 +29,16 @@ import {
     requestDesignGeneration,
     type DesignOccasion,
 } from '../services/backendDesigns';
+import {
+    PRESENTATION_STYLE_MAX_LENGTH,
+    PRESENTATION_TOPIC_MAX_LENGTH,
+    getStudentPresentation,
+    presentationDetailToStory,
+    requestPresentationGeneration,
+    type PresentationDetailPayload,
+    type PresentationPurpose,
+    type PresentationSlideCount,
+} from '../services/backendPresentations';
 import { buildOptionPages, nextPageIndex } from '../utils/optionPages';
 import type { Student, StudentSettings, Story } from '../types/database';
 import type { ScanOption } from '../types';
@@ -45,7 +56,7 @@ interface StoryConfig {
     title?: string;
     content?: string;
     imageUrl?: string;
-    type: 'story' | 'design';
+    type: 'story' | 'design' | 'presentation';
     dedication?: string;
     dedicationPosition?: 'start' | 'end';
     isFavorite?: boolean;
@@ -64,6 +75,12 @@ type AppStep =
     | 'SELECT_DESIGN_MESSAGE'
     | 'SELECT_DESIGN_STYLE'
     | 'GENERATING_DESIGN'
+    | 'SELECT_PRESENTATION_PURPOSE'
+    | 'SELECT_PRESENTATION_TOPIC'
+    | 'SELECT_PRESENTATION_SLIDES'
+    | 'SELECT_PRESENTATION_STYLE'
+    | 'GENERATING_PRESENTATION'
+    | 'PRESENTATION_READER'
     | 'RESULT_VIEW'
     | 'STORY_DETAILS';
 
@@ -108,6 +125,16 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
         message: '',
         style: '',
     });
+    const [presentationInput, setPresentationInput] = useState({
+        purpose: '' as PresentationPurpose | '',
+        purposeLabel: '',
+        topic: '',
+        slideCount: 5 as PresentationSlideCount,
+        slideCountLabel: '',
+        style: '',
+    });
+    const [presentation, setPresentation] =
+        useState<PresentationDetailPayload | null>(null);
     const [isRestored, setIsRestored] = useState(false);
     const [initialScrollTop, setInitialScrollTop] = useState(0);
     const viewerProgressRef = useRef<ViewerProgress | undefined>(undefined);
@@ -310,7 +337,8 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
     const menuOptions: ScanOption[] = [
         { id: 'story', label: t('wizard.createStory'), icon: 'auto_stories' },
         { id: 'library', label: t('wizard.library'), icon: 'collections_bookmark' },
-        { id: 'design', label: t('wizard.design'), icon: 'brush' }
+        { id: 'design', label: t('wizard.design'), icon: 'brush' },
+        { id: 'presentation', label: t('wizard.presentation'), icon: 'co_present' }
     ];
 
     // SPEC-029: fixed flyer occasions (backend enum) as scan options.
@@ -329,6 +357,44 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
 
         return occasions.map((item) => ({
             id: item.value,
+            label: t(item.labelKey),
+            icon: item.icon,
+        }));
+    }, []);
+
+    // SPEC-029B: fixed purposes and slide counts (backend enums) as scan options.
+    const presentationPurposeOptions: ScanOption[] = useMemo(() => {
+        const purposes: Array<{
+            value: PresentationPurpose;
+            labelKey: MessageKey;
+            icon: string;
+        }> = [
+            { value: 'school', labelKey: 'wizard.presentationPurposeSchool', icon: 'school' },
+            { value: 'birthday', labelKey: 'wizard.presentationPurposeBirthday', icon: 'cake' },
+            { value: 'project', labelKey: 'wizard.presentationPurposeProject', icon: 'science' },
+            { value: 'other', labelKey: 'wizard.presentationPurposeOther', icon: 'more_horiz' },
+        ];
+
+        return purposes.map((item) => ({
+            id: item.value,
+            label: t(item.labelKey),
+            icon: item.icon,
+        }));
+    }, []);
+
+    const presentationSlideOptions: ScanOption[] = useMemo(() => {
+        const counts: Array<{
+            value: PresentationSlideCount;
+            labelKey: MessageKey;
+            icon: string;
+        }> = [
+            { value: 3, labelKey: 'wizard.presentationSlides3', icon: 'looks_3' },
+            { value: 5, labelKey: 'wizard.presentationSlides5', icon: 'looks_5' },
+            { value: 8, labelKey: 'wizard.presentationSlides8', icon: 'filter_8' },
+        ];
+
+        return counts.map((item) => ({
+            id: String(item.value),
             label: t(item.labelKey),
             icon: item.icon,
         }));
@@ -406,7 +472,10 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
                         step === 'SELECT_STYLE' ? styleOptions :
                             step === 'SELECT_DESIGN_OCCASION' ? designOccasionOptions :
                                 step === 'SELECT_DESIGN_STYLE' ? styleOptions :
-                                    [];
+                                    step === 'SELECT_PRESENTATION_PURPOSE' ? presentationPurposeOptions :
+                                        step === 'SELECT_PRESENTATION_SLIDES' ? presentationSlideOptions :
+                                            step === 'SELECT_PRESENTATION_STYLE' ? styleOptions :
+                                                [];
     const wizardPages = buildOptionPages(wizardRawOptions);
     const pageCount = wizardPages.length;
     const safePage = pageCount === 0 ? 0 : Math.min(optionPage, pageCount - 1);
@@ -439,6 +508,12 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
             setConfig(prev => ({ ...prev, type: 'design' }));
             speakWithState(t('wizard.designOccasionTitle'));
             setStep('SELECT_DESIGN_OCCASION');
+            return;
+        }
+        if (opt.id === 'presentation') {
+            setConfig(prev => ({ ...prev, type: 'presentation' }));
+            speakWithState(t('wizard.presentationPurposeTitle'));
+            setStep('SELECT_PRESENTATION_PURPOSE');
             return;
         }
         setConfig(prev => ({ ...prev, type: opt.id as 'story' | 'design' }));
@@ -492,6 +567,37 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
         setStep('SELECT_DESIGN_STYLE');
     };
 
+    const handlePresentationPurposeSelect = (opt: ScanOption) => {
+        setPresentationInput((prev) => ({
+            ...prev,
+            purpose: opt.id as PresentationPurpose,
+            purposeLabel: opt.label,
+        }));
+        speakWithState(t('wizard.presentationTopicTitle'));
+        setStep('SELECT_PRESENTATION_TOPIC');
+    };
+
+    const handlePresentationTopicNext = () => {
+        if (presentationInput.topic.trim().length < 3) return;
+        speakWithState(t('wizard.presentationSlidesTitle'));
+        setStep('SELECT_PRESENTATION_SLIDES');
+    };
+
+    const handlePresentationSlidesSelect = (opt: ScanOption) => {
+        setPresentationInput((prev) => ({
+            ...prev,
+            slideCount: Number(opt.id) as PresentationSlideCount,
+            slideCountLabel: opt.label,
+        }));
+        speakWithState(t('wizard.presentationStyleTitle'));
+        setStep('SELECT_PRESENTATION_STYLE');
+    };
+
+    const handlePresentationStyleSelect = (opt: ScanOption) => {
+        setPresentationInput((prev) => ({ ...prev, style: opt.label }));
+        setStep('GENERATING_PRESENTATION');
+    };
+
     const handleWizardSelect = (opt: ScanOption) => {
         if (opt.id === MORE_OPTIONS_ID) {
             const next = nextPageIndex(safePage, pageCount);
@@ -507,6 +613,21 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
         else if (step === 'SELECT_STYLE') handleStyleSelect(opt);
         else if (step === 'SELECT_DESIGN_OCCASION') handleDesignOccasionSelect(opt);
         else if (step === 'SELECT_DESIGN_STYLE') handleDesignStyleSelect(opt);
+        else if (step === 'SELECT_PRESENTATION_PURPOSE') handlePresentationPurposeSelect(opt);
+        else if (step === 'SELECT_PRESENTATION_SLIDES') handlePresentationSlidesSelect(opt);
+        else if (step === 'SELECT_PRESENTATION_STYLE') handlePresentationStyleSelect(opt);
+    };
+
+    const resetPresentationInput = () => {
+        setPresentationInput({
+            purpose: '',
+            purposeLabel: '',
+            topic: '',
+            slideCount: 5,
+            slideCountLabel: '',
+            style: '',
+        });
+        setPresentation(null);
     };
 
     const handleBackToProfile = () => {
@@ -519,6 +640,7 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
         setCurrentStudent(null);
         setConfig({ protagonist: '', scenery: '', mission: '', style: '', type: 'story' });
         setDesignInput({ occasion: '', occasionLabel: '', message: '', style: '' });
+        resetPresentationInput();
         setElementsLoaded(false);
         setStudentProtagonists([]);
         setStudentScenarios([]);
@@ -531,6 +653,7 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
         setStep('MENU');
         setConfig({ protagonist: '', scenery: '', mission: '', style: '', type: 'story' });
         setDesignInput({ occasion: '', occasionLabel: '', message: '', style: '' });
+        resetPresentationInput();
     };
 
     const handleCreateAnother = () => {
@@ -744,6 +867,127 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
         return () => controller.abort();
     }, [step, currentStudent]);
 
+    // Presentation generation through the Nest backend (SPEC-029B).
+    useEffect(() => {
+        if (step !== 'GENERATING_PRESENTATION' || !currentStudent) return;
+
+        const controller = new AbortController();
+        setError(null);
+        setGenerationProgress({ status: MESSAGES.presentationGeneration.queued, progress: 10 });
+
+        const purpose = presentationInput.purpose;
+        const topic = presentationInput.topic.trim();
+        const style = presentationInput.style;
+        const slideCount = presentationInput.slideCount;
+
+        const run = async () => {
+            if (!purpose || topic.length < 3) {
+                setError(MESSAGES.errors.generic);
+                setStep('SELECT_PRESENTATION_PURPOSE');
+                return;
+            }
+
+            try {
+                const job = await requestPresentationGeneration({
+                    purpose,
+                    topic,
+                    style,
+                    audience: 'child',
+                    slideCount,
+                    profileId: currentStudent.id,
+                });
+                const finalStatus = await followJob(job.jobId, {
+                    signal: controller.signal,
+                    onStatus: (status) => {
+                        setGenerationProgress({
+                            status:
+                                status.status === 'completed'
+                                    ? MESSAGES.presentationGeneration.completed
+                                    : MESSAGES.presentationGeneration.processing,
+                            progress:
+                                status.progress ??
+                                (status.status === 'queued' ? 15 : 60),
+                        });
+                    },
+                });
+
+                const presentationId = finalStatus.bookId ?? finalStatus.book?.id;
+
+                if (finalStatus.status === 'failed' || !presentationId) {
+                    throw new ApiError({
+                        statusCode: 502,
+                        code: finalStatus.error?.code ?? 'INTERNAL',
+                        message:
+                            finalStatus.error?.message ?? 'generation failed',
+                    });
+                }
+
+                const detail = await getStudentPresentation(presentationId);
+                const story = presentationDetailToStory(detail, currentStudent.id);
+
+                setConfig({
+                    id: story.id,
+                    protagonist: '',
+                    scenery: '',
+                    mission: '',
+                    style: story.style,
+                    title: story.title,
+                    content: story.content ?? '',
+                    type: 'presentation',
+                });
+                setPresentation(detail);
+                setGenerationProgress({
+                    status: MESSAGES.presentationGeneration.completed,
+                    progress: 100,
+                });
+                speakWithState(t('wizard.presentationReady', { title: story.title }));
+                setStep('PRESENTATION_READER');
+            } catch (err) {
+                if (err instanceof DOMException && err.name === 'AbortError') {
+                    return;
+                }
+
+                const failureMessage =
+                    err instanceof ApiError
+                        ? messageForErrorCode(err.code)
+                        : err instanceof NetworkError
+                          ? MESSAGES.errors.network
+                          : MESSAGES.errors.generic;
+
+                setGenerationProgress({
+                    status: MESSAGES.presentationGeneration.failed,
+                    progress: 0,
+                });
+                setError(failureMessage);
+                speakWithState(failureMessage);
+                // Never park the UI on the spinner: back to style selection.
+                setStep('SELECT_PRESENTATION_STYLE');
+            }
+        };
+
+        void run();
+
+        return () => controller.abort();
+    }, [step, currentStudent]);
+
+    // SPEC-029B: deck reader, slide by slide.
+    if (step === 'PRESENTATION_READER' && presentation) {
+        return (
+            <PresentationReader
+                title={presentation.title}
+                slides={presentation.content.slides}
+                voiceEnabled={voiceEnabled}
+                onRead={(text) => speakWithState(text)}
+                onClose={() => {
+                    handleStopSpeaking();
+                    setPresentation(null);
+                    resetPresentationInput();
+                    setStep('MENU');
+                }}
+            />
+        );
+    }
+
     // Loading state
     if (isLoading) {
         return (
@@ -916,6 +1160,10 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
                         soundEnabled={soundEnabled}
                         isPaused={scanningPaused}
                         onSelectStory={handleSelectStory}
+                        onSelectPresentation={(detail) => {
+                            setPresentation(detail);
+                            setStep('PRESENTATION_READER');
+                        }}
                         onBack={handleBackToMenu}
                     />
                 </main>
@@ -1029,10 +1277,10 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
                 )}
 
                 {/* Menu and Selection Steps */}
-                {['MENU', 'SELECT_PROTAGONIST', 'SELECT_SCENERY', 'SELECT_MISSION', 'SELECT_STYLE', 'SELECT_DESIGN_OCCASION', 'SELECT_DESIGN_MESSAGE', 'SELECT_DESIGN_STYLE'].includes(step) && (
+                {['MENU', 'SELECT_PROTAGONIST', 'SELECT_SCENERY', 'SELECT_MISSION', 'SELECT_STYLE', 'SELECT_DESIGN_OCCASION', 'SELECT_DESIGN_MESSAGE', 'SELECT_DESIGN_STYLE', 'SELECT_PRESENTATION_PURPOSE', 'SELECT_PRESENTATION_TOPIC', 'SELECT_PRESENTATION_SLIDES', 'SELECT_PRESENTATION_STYLE'].includes(step) && (
                     <div className="w-full max-w-5xl text-center">
                         {/* Progress Indicator (book wizard only) */}
-                        {step !== 'MENU' && !step.startsWith('SELECT_DESIGN') && (
+                        {step !== 'MENU' && !step.startsWith('SELECT_DESIGN') && !step.startsWith('SELECT_PRESENTATION') && (
                             <div className="mb-6 flex items-center justify-center gap-2">
                                 <div className={`h-2 w-16 rounded-full transition-all ${step === 'SELECT_PROTAGONIST' || step === 'SELECT_SCENERY' || step === 'SELECT_MISSION' || step === 'SELECT_STYLE' ? 'bg-primary' : 'bg-slate-700'}`} />
                                 <div className={`h-2 w-16 rounded-full transition-all ${step === 'SELECT_SCENERY' || step === 'SELECT_MISSION' || step === 'SELECT_STYLE' ? 'bg-primary' : 'bg-slate-700'}`} />
@@ -1078,6 +1326,30 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
                             </div>
                         )}
 
+                        {/* Current presentation selections */}
+                        {step.startsWith('SELECT_PRESENTATION') &&
+                            (presentationInput.purposeLabel ||
+                                presentationInput.slideCountLabel ||
+                                presentationInput.style) && (
+                                <div className="mb-6 flex flex-wrap items-center justify-center gap-2">
+                                    {presentationInput.purposeLabel && (
+                                        <span className="px-3 py-1 bg-primary/20 text-primary rounded-full text-sm font-bold">
+                                            {presentationInput.purposeLabel}
+                                        </span>
+                                    )}
+                                    {presentationInput.slideCountLabel && (
+                                        <span className="px-3 py-1 bg-yellow-500/20 text-yellow-300 rounded-full text-sm font-bold">
+                                            {presentationInput.slideCountLabel}
+                                        </span>
+                                    )}
+                                    {presentationInput.style && (
+                                        <span className="px-3 py-1 bg-blue-500/20 text-blue-400 rounded-full text-sm font-bold">
+                                            {presentationInput.style}
+                                        </span>
+                                    )}
+                                </div>
+                            )}
+
                         <h2 className="text-2xl md:text-4xl font-black mb-8 animate-fade-in">
                             {step === 'MENU' && t('wizard.menuTitle')}
                             {step === 'SELECT_PROTAGONIST' && t('wizard.protagonistTitle')}
@@ -1087,15 +1359,64 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
                             {step === 'SELECT_DESIGN_OCCASION' && t('wizard.designOccasionTitle')}
                             {step === 'SELECT_DESIGN_MESSAGE' && t('wizard.designMessageTitle')}
                             {step === 'SELECT_DESIGN_STYLE' && t('wizard.designStyleTitle')}
+                            {step === 'SELECT_PRESENTATION_PURPOSE' && t('wizard.presentationPurposeTitle')}
+                            {step === 'SELECT_PRESENTATION_TOPIC' && t('wizard.presentationTopicTitle')}
+                            {step === 'SELECT_PRESENTATION_SLIDES' && t('wizard.presentationSlidesTitle')}
+                            {step === 'SELECT_PRESENTATION_STYLE' && t('wizard.presentationStyleTitle')}
                         </h2>
 
-                        {pageCount > 1 && step !== 'SELECT_DESIGN_MESSAGE' && (
+                        {pageCount > 1 && step !== 'SELECT_DESIGN_MESSAGE' && step !== 'SELECT_PRESENTATION_TOPIC' && (
                             <p aria-live="polite" className="text-sm md:text-base font-bold text-gray-300 mb-4">
                                 {t('wizard.pageIndicator', { current: safePage + 1, total: pageCount })}
                             </p>
                         )}
 
-                        {step === 'SELECT_DESIGN_MESSAGE' ? (
+                        {step === 'SELECT_PRESENTATION_TOPIC' ? (
+                            <form
+                                className="max-w-xl mx-auto flex flex-col gap-4 text-left"
+                                onSubmit={(event) => {
+                                    event.preventDefault();
+                                    handlePresentationTopicNext();
+                                }}
+                            >
+                                <label
+                                    htmlFor="presentation-topic"
+                                    className="text-base md:text-lg font-bold text-gray-200"
+                                >
+                                    {t('wizard.presentationTopicLabel')}
+                                </label>
+                                <textarea
+                                    id="presentation-topic"
+                                    value={presentationInput.topic}
+                                    maxLength={PRESENTATION_TOPIC_MAX_LENGTH}
+                                    rows={3}
+                                    placeholder={t('wizard.presentationTopicPlaceholder')}
+                                    onChange={(event) =>
+                                        setPresentationInput((prev) => ({
+                                            ...prev,
+                                            topic: event.target.value,
+                                        }))
+                                    }
+                                    className="w-full min-h-11 p-4 text-lg rounded-2xl bg-slate-800/80 border-2 border-white/10 text-white placeholder:text-gray-500 focus:border-primary focus:outline-none"
+                                />
+                                <p className="text-sm text-gray-400">
+                                    {t('wizard.presentationTopicHint')}
+                                </p>
+                                <p aria-live="polite" className="text-sm font-bold text-gray-300">
+                                    {t('wizard.presentationTopicCount', {
+                                        current: presentationInput.topic.length,
+                                        total: PRESENTATION_TOPIC_MAX_LENGTH,
+                                    })}
+                                </p>
+                                <button
+                                    type="submit"
+                                    disabled={presentationInput.topic.trim().length < 3}
+                                    className="px-8 py-4 min-h-11 rounded-2xl font-bold text-lg bg-primary hover:bg-primary/80 transition-all hover:scale-105 disabled:opacity-40 disabled:hover:scale-100"
+                                >
+                                    {t('wizard.presentationTopicNext')}
+                                </button>
+                            </form>
+                        ) : step === 'SELECT_DESIGN_MESSAGE' ? (
                             <form
                                 className="max-w-xl mx-auto flex flex-col gap-4 text-left"
                                 onSubmit={(event) => {

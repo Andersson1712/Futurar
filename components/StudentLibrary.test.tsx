@@ -7,6 +7,10 @@ import {
   getStudentDesign,
   listStudentDesigns,
 } from '../services/backendDesigns';
+import {
+  getStudentPresentation,
+  listStudentPresentations,
+} from '../services/backendPresentations';
 import { ScanSettingsProvider } from '../contexts/ScanSettingsContext';
 
 vi.mock('../utils/speech', () => ({
@@ -26,6 +30,47 @@ vi.mock('../utils/audio', () => ({
 vi.mock('../services/backendBooks', () => ({
   listStudentBooks: vi.fn(),
   getStudentBook: vi.fn(),
+}));
+
+vi.mock('../services/backendPresentations', () => ({
+  listStudentPresentations: vi.fn(),
+  getStudentPresentation: vi.fn(),
+  presentationSummaryToStory: vi.fn((summary: { id: string; title: string }) => ({
+    id: summary.id,
+    title: summary.title,
+    content: '',
+    protagonist: 'school',
+    scenery: '',
+    mission: '',
+    style: '',
+    image_url: null,
+    student_id: 'student-1',
+    type: 'presentation',
+    created_at: '2026-01-01T00:00:00.000Z',
+    is_favorite: false,
+    dedication_to: null,
+    dedication_reason: null,
+    dedication_position: null,
+  })),
+  presentationDetailToStory: vi.fn(
+    (presentation: { id: string; title: string }) => ({
+      id: presentation.id,
+      title: presentation.title,
+      content: '',
+      protagonist: 'school',
+      scenery: '',
+      mission: '',
+      style: '',
+      image_url: null,
+      student_id: 'student-1',
+      type: 'presentation',
+      created_at: '2026-01-01T00:00:00.000Z',
+      is_favorite: false,
+      dedication_to: null,
+      dedication_reason: null,
+      dedication_position: null,
+    }),
+  ),
 }));
 
 vi.mock('../services/backendDesigns', () => ({
@@ -122,13 +167,17 @@ function optionContaining(label: string): HTMLElement {
   return element;
 }
 
-function renderLibrary(onSelectStory = vi.fn()) {
+function renderLibrary(
+  onSelectStory = vi.fn(),
+  onSelectPresentation?: (presentation: never) => void,
+) {
   return render(
     <ScanSettingsProvider>
       <StudentLibrary
         studentId="student-1"
         studentName="Ana"
         onSelectStory={onSelectStory}
+        onSelectPresentation={onSelectPresentation}
         onBack={vi.fn()}
       />
     </ScanSettingsProvider>,
@@ -186,5 +235,65 @@ describe('StudentLibrary designs merge (SPEC-029)', () => {
 
     await screen.findByText('Mi fiesta de cumple');
     await expectNoA11yViolations(container);
+  });
+});
+
+describe('StudentLibrary presentations merge (SPEC-029B)', () => {
+  const PRESENTATION_SUMMARY = {
+    id: 'presentation-1',
+    title: 'Los volcanes',
+    purpose: 'school',
+    slideCount: 3,
+    isFavorite: false,
+    version: 1,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  };
+
+  const PRESENTATION_DETAIL = {
+    ...PRESENTATION_SUMMARY,
+    topic: 'Los volcanes y como cambian el paisaje',
+    audience: 'child',
+    style: 'Simple',
+    content: {
+      title: 'Los volcanes',
+      slides: [
+        { slideNumber: 1, title: 'Portada', bullets: ['Los volcanes'] },
+        { slideNumber: 2, title: 'Como son', bullets: ['Conos'] },
+        { slideNumber: 3, title: 'Cierre', bullets: ['Gracias'] },
+      ],
+    },
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    vi.mocked(listStudentBooks).mockResolvedValue([]);
+    vi.mocked(listStudentDesigns).mockResolvedValue([]);
+    vi.mocked(listStudentPresentations).mockResolvedValue([PRESENTATION_SUMMARY]);
+  });
+
+  it('lists presentaciones read-only alongside the other verticals', async () => {
+    renderLibrary();
+
+    await screen.findByText('Los volcanes');
+    expect(listStudentPresentations).toHaveBeenCalledWith('student-1');
+    expect(screen.getByText('Presentación guardada')).toBeInTheDocument();
+  });
+
+  it('opens a presentación through its detail for the deck reader', async () => {
+    const onSelectStory = vi.fn();
+    const onSelectPresentation = vi.fn();
+    vi.mocked(getStudentPresentation).mockResolvedValue(PRESENTATION_DETAIL);
+    renderLibrary(onSelectStory, onSelectPresentation);
+
+    const option = await screen.findByText('Los volcanes');
+    fireEvent.pointerDown(option);
+
+    await vi.waitFor(() => {
+      expect(getStudentPresentation).toHaveBeenCalledWith('presentation-1');
+      expect(onSelectPresentation).toHaveBeenCalledWith(PRESENTATION_DETAIL);
+    });
+    expect(onSelectStory).not.toHaveBeenCalled();
   });
 });

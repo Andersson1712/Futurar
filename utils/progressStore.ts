@@ -9,7 +9,7 @@ export interface ProgressConfig {
   title?: string;
   content?: string;
   imageUrl?: string;
-  type: 'story' | 'design';
+  type: 'story' | 'design' | 'presentation';
 }
 
 export interface ViewerProgress {
@@ -72,7 +72,12 @@ function normalizeConfig(value: unknown): ProgressConfig | undefined {
     title: asString(value.title),
     content: asString(value.content),
     imageUrl: asString(value.imageUrl),
-    type: value.type === 'design' ? 'design' : 'story',
+    type:
+      value.type === 'design'
+        ? 'design'
+        : value.type === 'presentation'
+          ? 'presentation'
+          : 'story',
   };
 }
 
