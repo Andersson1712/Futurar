@@ -83,7 +83,7 @@ S11. Verificación: `npm test`, `npm run test:e2e`, `npm run build`,
 | 029B-3 | Migración `0011_presentations.sql` | S5 | inline (parent) | a28a2b2 |
 | 029B-4 | `services/backendPresentations.ts` + tests | S8 | inline (parent) | 8d75f19 |
 | 029B-5 | Wizard en `StudentApp` (pasos + input de texto que pausa el barrido) | S8 | worker frontend | — |
-| 029B-6 | `PresentationReader` + claves i18n en `utils/messages.ts` | S9, S10 | worker frontend | — |
+| 029B-6 | `PresentationReader` + claves i18n en `utils/messages.ts` | S9, S10 | inline (parent) | 66c9b17 |
 | 029B-7 | Merge en biblioteca (`StudentLibrary`) con tipo propio | S10 | worker frontend | — |
 | 029B-8 | Verificación completa (suite, e2e, build, lint, typecheck) | S11 | inline (parent) | — |
 | 029B-9 | Docs (`plan.md`, `MEMORY.md`, OpenAPI) + push/PR | S11 | owner | — |
@@ -119,8 +119,14 @@ carril se hizo inline. Para delegar de nuevo, abrir la sesión en
 `/home/go-developer/Escritorio/Futurar/Futurar`.
 
 L6 (2026-12-13, parent, evidence): commits 8fbfb68 (docs/roadmap),
-a28a2b2 (backend SPEC-029B), 8d75f19 (servicio frontend). Verificado:
-`npm run build` (backend) limpio; jest backend 63 suites / 347 tests
-verdes; vitest `services/backendPresentations.test.ts` 5/5; `tsc --noEmit`
-frontend limpio. Pendiente de la Fase 029B: 029B-5 a 029B-7 (UI) y
-029B-8/029B-9.
+a28a2b2 (backend SPEC-029B), 8d75f19 (servicio frontend), 66c9b17
+(PresentationReader + i18n). Verificado: `npm run build` (backend)
+limpio; jest backend 63 suites / 347 tests verdes (21 nuevos del vertical);
+vitest `services/backendPresentations.test.ts` 5/5 y
+`components/PresentationReader.test.tsx` 5/5; `tsc --noEmit` frontend
+limpio.
+
+L7 (2026-12-13, parent, pending): quedan 029B-5 (wizard en
+`StudentApp.tsx`) y 029B-7 (merge en `StudentLibrary.tsx`), más 029B-8
+(verificación completa: e2e, lint backend) y 029B-9 (docs/PR). El lector
+existe pero todavía no tiene entrada en el wizard.
