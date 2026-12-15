@@ -368,7 +368,9 @@ const StudentEditor: React.FC<StudentEditorProps> = ({
         modules: {
             create: initialModules.create ?? true,
             library: initialModules.library ?? true,
-            design: initialModules.design ?? false
+            design: initialModules.design ?? true,
+            presentation: initialModules.presentation ?? true,
+            communication: initialModules.communication ?? true
         },
         book_story_size: (student?.student_settings?.book_story_size as string) || 'medium',
         book_audience: (student?.student_settings?.book_audience as string) || 'child'
@@ -1010,7 +1012,9 @@ const StudentEditor: React.FC<StudentEditorProps> = ({
                                     {([
                                         { key: 'create', label: t('editor.moduleCreate') },
                                         { key: 'library', label: t('editor.moduleLibrary') },
-                                        { key: 'design', label: t('editor.moduleDesign') }
+                                        { key: 'design', label: t('editor.moduleDesign') },
+                                        { key: 'presentation', label: t('editor.modulePresentation') },
+                                        { key: 'communication', label: t('editor.moduleCommunication') }
                                     ] as const).map(module => (
                                         <label key={module.key} className="flex items-center justify-between cursor-pointer">
                                             <span className="font-bold">{module.label}</span>

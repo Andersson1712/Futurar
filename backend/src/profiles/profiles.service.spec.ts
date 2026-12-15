@@ -65,7 +65,30 @@ describe('ProfilesService (SPEC-021)', () => {
       scanInterval: 3000,
       bookStorySize: 'large',
       bookAudience: 'child',
-      modules: { create: true, library: false, design: true },
+      modules: {
+        create: true,
+        library: false,
+        design: true,
+        presentation: true,
+        communication: true,
+      },
+    });
+  });
+
+  it('merges presentation and communication module toggles', async () => {
+    const { service } = buildService();
+    const created = await service.create('teacher-1', { name: 'Ana' });
+
+    const saved = await service.saveSettings(created.id, 'teacher-1', {
+      modules: { presentation: false, communication: false },
+    });
+
+    expect(saved.modules).toEqual({
+      create: true,
+      library: true,
+      design: true,
+      presentation: false,
+      communication: false,
     });
   });
 

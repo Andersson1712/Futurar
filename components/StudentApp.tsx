@@ -97,6 +97,76 @@ interface StudentWithSettings extends Student {
     student_settings: StudentSettings | null;
 }
 
+type ModuleKey = 'create' | 'library' | 'design' | 'presentation' | 'communication';
+type StudentModules = Record<ModuleKey, boolean>;
+
+const DEFAULT_STUDENT_MODULES: StudentModules = {
+    create: true,
+    library: true,
+    design: true,
+    presentation: true,
+    communication: true,
+};
+
+function modulesFromStudent(student: StudentWithSettings | null): StudentModules {
+    const raw = student?.student_settings?.modules;
+
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return DEFAULT_STUDENT_MODULES;
+    }
+
+    const values = raw as Record<string, unknown>;
+
+    return {
+        create: values.create !== false,
+        library: values.library !== false,
+        design: values.design !== false,
+        presentation: values.presentation !== false,
+        communication: values.communication !== false,
+    };
+}
+
+function moduleKeyForStep(step: AppStep): ModuleKey | null {
+    if (step === 'LIBRARY') return 'library';
+    if (
+        step === 'SELECT_PROTAGONIST' ||
+        step === 'SELECT_SCENERY' ||
+        step === 'SELECT_MISSION' ||
+        step === 'SELECT_STYLE' ||
+        step === 'GENERATING'
+    ) {
+        return 'create';
+    }
+    if (
+        step === 'SELECT_DESIGN_OCCASION' ||
+        step === 'SELECT_DESIGN_MESSAGE' ||
+        step === 'SELECT_DESIGN_STYLE' ||
+        step === 'GENERATING_DESIGN'
+    ) {
+        return 'design';
+    }
+    if (
+        step === 'SELECT_PRESENTATION_TOPIC' ||
+        step === 'SELECT_PRESENTATION_SLIDE_COUNT' ||
+        step === 'SELECT_PRESENTATION_STYLE' ||
+        step === 'GENERATING_PRESENTATION'
+    ) {
+        return 'presentation';
+    }
+    if (
+        step === 'SELECT_COMMUNICATION_KIND' ||
+        step === 'SELECT_COMMUNICATION_TOPIC' ||
+        step === 'SELECT_COMMUNICATION_CELL_COUNT' ||
+        step === 'SELECT_COMMUNICATION_STYLE' ||
+        step === 'GENERATING_COMMUNICATION' ||
+        step === 'BOARD_USE'
+    ) {
+        return 'communication';
+    }
+
+    return null;
+}
+
 interface StudentAppProps {
     onSwitchToTeacher: () => void;
 }
@@ -162,7 +232,6 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
         scanInterval,
         voiceEnabled,
         soundEnabled,
-        scanColumns,
         applyProfileSettings,
     } = useScanSettings();
 
@@ -174,8 +243,23 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
         () => fromStudentSettings(currentStudent?.student_settings),
         [currentStudent?.student_settings]
     );
+    const activeModules = useMemo(
+        () => modulesFromStudent(currentStudent),
+        [currentStudent]
+    );
 
     useAccessibility(currentStudent ? accessibility : null);
+
+    // SPEC-035: never stay on a step whose module is disabled for the student.
+    useEffect(() => {
+        if (!currentStudent) return;
+
+        const requiredModule = moduleKeyForStep(step);
+
+        if (requiredModule && !activeModules[requiredModule]) {
+            setStep('MENU');
+        }
+    }, [currentStudent, step, activeModules]);
 
     useEffect(() => {
         if (!currentStudent) return;
@@ -356,6 +440,18 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
         { id: 'presentation', label: t('wizard.presentation'), icon: 'slideshow' },
         { id: 'communication', label: t('wizard.communication'), icon: 'forum' }
     ];
+    const visibleMenuOptions: ScanOption[] = useMemo(
+        () =>
+            menuOptions.filter((opt) => {
+                if (opt.id === 'story') return activeModules.create;
+                if (opt.id === 'library') return activeModules.library;
+                if (opt.id === 'design') return activeModules.design;
+                if (opt.id === 'presentation') return activeModules.presentation;
+                if (opt.id === 'communication') return activeModules.communication;
+                return false;
+            }),
+        [activeModules]
+    );
 
     // SPEC-029: fixed flyer occasions (backend enum) as scan options.
     const designOccasionOptions: ScanOption[] = useMemo(() => {
@@ -500,7 +596,7 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
     // SPEC-023B: split the wizard options into scan pages by level.
     const [optionPage, setOptionPage] = useState(0);
     const wizardRawOptions: ScanOption[] =
-        step === 'MENU' ? menuOptions :
+        step === 'MENU' ? visibleMenuOptions :
             step === 'SELECT_PROTAGONIST' ? protagonistOptions :
                 step === 'SELECT_SCENERY' ? sceneryOptions :
                     step === 'SELECT_MISSION' ? missionOptions :
@@ -1334,6 +1430,7 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
                         studentId={currentStudent.id}
                         studentName={currentStudent.name}
                         scanInterval={scanInterval}
+                        scanColumns={accessibility.scanColumns}
                         voiceEnabled={voiceEnabled}
                         soundEnabled={soundEnabled}
                         isPaused={scanningPaused}
@@ -1399,7 +1496,7 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
                         <ScanningGrid
                             options={cellOptions}
                             onSelect={handleBoardCellSelect}
-                            columns={Math.min(3, scanColumns + 1)}
+                            columns={accessibility.scanColumns}
                             scanInterval={scanInterval}
                             soundEnabled={soundEnabled}
                             voiceEnabled={voiceEnabled}
@@ -1486,7 +1583,7 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
                             <ScanningGrid
                                 options={profileOptions}
                                 onSelect={handleProfileSelect}
-                                columns={Math.min(scanColumns, profileOptions.length)}
+                                columns={Math.min(2, profileOptions.length)}
                                 scanInterval={scanInterval}
                                 soundEnabled={true}
                                 voiceEnabled={voiceEnabled}
@@ -1758,11 +1855,15 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
                                     {t('wizard.designMessageNext')}
                                 </button>
                             </form>
+                        ) : step === 'MENU' && pageOptions.length === 0 ? (
+                            <p role="status" className="text-lg md:text-xl font-bold text-gray-300">
+                                {t('wizard.noModules')}
+                            </p>
                         ) : (
                             <ScanningGrid
                                 options={pageOptions}
                                 onSelect={handleWizardSelect}
-                                columns={step === 'MENU' ? 2 : Math.min(3, scanColumns + 1)}
+                                columns={accessibility.scanColumns}
                                 scanInterval={scanInterval}
                                 soundEnabled={soundEnabled}
                                 voiceEnabled={voiceEnabled}

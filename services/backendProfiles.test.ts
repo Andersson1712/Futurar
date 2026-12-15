@@ -84,14 +84,26 @@ describe('backendProfiles (SPEC-021)', () => {
       scan_interval: 5000,
       book_story_size: 'long',
       book_audience: 'teen',
-      modules: { create: true, library: false, design: true },
+      modules: {
+        create: true,
+        library: false,
+        design: true,
+        presentation: false,
+        communication: true,
+      },
     });
 
     expect(captured).toMatchObject({
       scanInterval: 5000,
       bookStorySize: 'long',
       bookAudience: 'teen',
-      modules: { create: true, library: false, design: true },
+      modules: {
+        create: true,
+        library: false,
+        design: true,
+        presentation: false,
+        communication: true,
+      },
     });
     expect(captured).not.toHaveProperty('scan_interval');
     expect(saved.bookStorySize).toBe('long');
@@ -123,6 +135,21 @@ describe('backendProfiles (SPEC-021)', () => {
       book_story_size: 'medium',
       book_audience: 'child',
       modules: { create: true, library: true, design: false },
+    });
+  });
+
+  it('defaults missing module toggles to enabled', () => {
+    const mapped = mapProfileSettings({
+      ...SAMPLE_PROFILE_SETTINGS,
+      modules: { create: false, library: true, design: true },
+    });
+
+    expect(mapped?.modules).toEqual({
+      create: false,
+      library: true,
+      design: true,
+      presentation: true,
+      communication: true,
     });
   });
 

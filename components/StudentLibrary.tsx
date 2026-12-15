@@ -35,6 +35,7 @@ interface StudentLibraryProps {
     studentId: string;
     studentName: string;
     scanInterval?: number;
+    scanColumns?: number;
     voiceEnabled?: boolean;
     soundEnabled?: boolean;
     isPaused?: boolean;
@@ -52,6 +53,7 @@ const StudentLibrary: React.FC<StudentLibraryProps> = ({
     studentId,
     studentName,
     scanInterval = 3000,
+    scanColumns = 2,
     voiceEnabled = true,
     soundEnabled = true,
     isPaused = false,
@@ -348,7 +350,7 @@ const StudentLibrary: React.FC<StudentLibraryProps> = ({
                 <ScanningGrid
                     options={storyOptions}
                     onSelect={handleSelect}
-                    columns={Math.min(3, storyOptions.length)}
+                    columns={scanColumns}
                     scanInterval={scanInterval}
                     soundEnabled={soundEnabled}
                     voiceEnabled={voiceEnabled}

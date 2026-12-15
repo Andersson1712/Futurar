@@ -4,7 +4,7 @@
 
 ## Current State
 - MVP: accessible creation for severe motor disabilities, switch or direct input; frontend AI REMOVED (SPEC-001), generation gated by `AI_ENDPOINTS_ENABLED` until the key is rotated.
-- SPEC-002→034 done: Nest 12 AI backend, /api/v1, jobs/SSE, persistence, frontend via backend, a11y, test infra + CI/governance, encrypted keys, profiles, contacts, actions catalog + limits, observability, 4 verticals, legacy backfill + retire, EPUB/PDF exports, OpenRouter multi-model, DB-owned teacher identity (SPEC-034); legacy `stories` read-only (SPEC-032).
+- SPEC-002→034 done: Nest 12 AI backend, /api/v1, jobs/SSE, persistence, frontend via backend, a11y, test infra + CI/governance, encrypted keys, profiles, contacts, actions catalog + limits, observability, 4 verticals, legacy backfill + retire, EPUB/PDF exports, OpenRouter multi-model, DB-owned teacher identity (SPEC-034); legacy `stories` read-only (SPEC-032). SPEC-035 done: per-student columns 1–4 and 5 module toggles enforced (menu filter + disabled-step fallback).
 
 ## Architecture Decisions
 - Nest backend is the single source of truth for AI and data; the frontend uses
