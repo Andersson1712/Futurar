@@ -1,6 +1,6 @@
 # Visión de arquitectura
 
-> Última revisión: 2026-10-01 · Fuente de verdad: [`AGENTS.md`](../../AGENTS.md),
+> Última revisión: 2026-12-14 · Fuente de verdad: [`AGENTS.md`](../../AGENTS.md),
 > [`MEMORY.md`](../../MEMORY.md) y los [specs](../specs/).
 
 ## Principio rector
@@ -15,7 +15,7 @@ Navegador (React 19 + Vite)
   ▼                                                        ▼
 Supabase Auth  ───────────────────────────────►  API NestJS (NestJS 12, /api/v1)
                                                     │            │
-                                       Supabase (Postgres)   Gemini (solo backend)
+                                       Supabase (Postgres)   Gemini + OpenRouter (solo backend)
 ```
 
 ## Componentes
@@ -23,18 +23,24 @@ Supabase Auth  ─────────────────────�
 | Componente | Responsabilidad |
 |---|---|
 | Frontend (raíz) | Componentes accesibles con barrido, contextos, hooks, `services/backend*` |
-| Backend `src/ai` | Puertos de dominio + adaptadores Gemini (texto/imagen/TTS), prompts versionados, validación |
+| Backend `src/ai` | Puertos de dominio + adaptadores Gemini (texto/imagen/TTS) y OpenRouter (texto/imagen), prompts versionados, validación |
 | Backend `src/jobs` | Generación asíncrona, SSE, reintentos, circuit breaker, idempotencia |
 | Backend `src/books` | Persistencia y versionado de libros, soft delete, URLs firmadas de imágenes |
-| Backend `src/profiles` | Perfiles, settings de accesibilidad, contactos/dedicatorias, favoritos |
+| Backend `src/designs` | Persistencia y versionado de diseños (flyers), soft delete y auditoría por versión |
+| Backend `src/presentations` | Persistencia y versionado de presentaciones (decks de texto), API y storage |
+| Backend `src/communications` | Tableros de comunicación con vista de uso que habla |
+| Backend `src/exports` | Exportación server-side: EPUB de libros y PDF de flyers |
+| Backend `src/profiles` | Perfiles, settings de accesibilidad, contactos/dedicatorias, favoritos; identidad docente en DB (SPEC-034) y credenciales de IA por docente (metadata) |
 | Backend `src/actions` | Catálogo Acción → Opción → Ítem y permisos por perfil |
-| Backend `src/admin` | Credenciales de IA por docente (metadata) |
+| Backend `src/observability` | Logs estructurados con correlation id y métricas en memoria |
 | Supabase | Postgres + Auth + Storage (bucket privado de imágenes) |
 
 ## Puertos y adaptadores
 
 - `src/ai/domain/ports` define las interfaces (`TextProvider`, `ImageProvider`,
-  `TtsProvider`); `src/ai/providers/gemini` implementa los adaptadores.
+  `TtsProvider`); `src/ai/infrastructure/gemini` y
+  `src/ai/infrastructure/openrouter` implementan los adaptadores (OpenRouter detrás
+  de `OPENROUTER_ENABLED`, hoy solo dev hasta documentar la revisión de privacidad).
 - Los repositorios tienen versión **Supabase** y **in-memory** (fallback de dev y
   CI). Deben comportarse igual: los tests cubren la paridad.
 - La selección se hace por configuración (`SupabaseService.getClient()`,
@@ -89,7 +95,9 @@ Supabase Auth  ─────────────────────�
 
 - Tablas principales: `actions`, `action_options`, `action_option_items`,
   `profile_actions`, `profile_option_items`, `profiles`/`students`,
-  `profile_contacts`, `student_settings`, `books`, `book_versions`,
-  `generation_jobs`, `ai_credentials`.
-- Migraciones en `backend/supabase/migrations/` (aplicar en orden). El frontend
+  `profile_contacts`, `student_settings`, `books`, `book_versions`, `designs`,
+  `design_versions`, `presentations`, `presentation_versions`, `communications`,
+  `communication_versions`, `teacher_ai_settings`, `generation_jobs`,
+  `ai_credentials`.
+- Migraciones en `backend/supabase/migrations/` (0000→0015, aplicar en orden). El frontend
   solo lee/usa Supabase Auth; `npm run check:supabase` lo garantiza.
