@@ -130,6 +130,16 @@ export class ProfileModulesDto {
   @IsOptional()
   @IsBoolean()
   design?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  presentation?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  communication?: boolean;
 }
 
 export class SaveProfileSettingsDto {

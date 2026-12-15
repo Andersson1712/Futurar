@@ -1,6 +1,6 @@
 # Guía del docente
 
-> Última revisión: 2026-10-01
+> Última revisión: 2026-12-15
 
 Esta guía describe el panel docente de Futurar. El backend es dueño de los datos;
 el panel usa la API (`/api/v1`) autenticada con el login del/la docente.
@@ -17,7 +17,12 @@ el panel usa la API (`/api/v1`) autenticada con el login del/la docente.
 
 ## Módulos y complejidad del cuento
 
-- Módulos por perfil: **Crear cuentos**, **Biblioteca**, **Diseñar**.
+- Módulos por perfil: **Crear cuentos**, **Biblioteca**, **Diseñar**,
+  **Presentaciones** y **Comunicación**. Si un módulo no está marcado, el
+  estudiante no ve esa opción en su menú.
+- La distribución de columnas (1 a 4) y los demás ajustes de accesibilidad se
+  aplican a todas las pantallas del estudiante (menú, asistentes, tableros y
+  biblioteca).
 - Complejidad del libro: tamaño (corto/mediano/largo) y audiencia
   (infantil/juvenil/adultos). Se usan como valores por defecto al generar.
 

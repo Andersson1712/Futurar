@@ -1,6 +1,6 @@
 # Guía del estudiante
 
-> Última revisión: 2026-10-01
+> Última revisión: 2026-12-15
 
 Futurar se maneja con **un solo pulsador** (barrido) o con entrada directa. Si
 usás un pulsador, solo tenés que activarlo cuando la opción que querés esté
@@ -19,7 +19,12 @@ Después de elegir tu perfil, elegís qué hacer:
 
 - **Crear Cuento** — armar una historia nueva.
 - **Mi Biblioteca** — ver, leer y escuchar los cuentos guardados.
-- **Diseñar** — crear un diseño (si tu perfil lo tiene habilitado).
+- **Diseñar** — crear un diseño.
+- **Presentar** — crear una presentación.
+- **Comunicar** — crear un tablero de comunicación.
+
+Cada opción aparece solo si tu perfil la tiene habilitada. La cantidad de
+columnas que ves en los tableros también sale de tu perfil.
 
 ## Crear un cuento
 

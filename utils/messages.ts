@@ -27,6 +27,8 @@ export const TRANSLATIONS = {
   'scan.gridLabel': 'Opciones',
 
   'wizard.menuTitle': '¿Qué quieres hacer hoy?',
+  'wizard.noModules':
+    'No hay módulos habilitados para este estudiante. Pedile al docente que active alguno.',
   'wizard.protagonistTitle': 'Elige tu Protagonista',
   'wizard.sceneryTitle': 'Elige el Escenario',
   'wizard.missionTitle': 'Elige la Misión',
@@ -167,6 +169,8 @@ export const TRANSLATIONS = {
   'editor.moduleCreate': 'Crear cuentos',
   'editor.moduleLibrary': 'Biblioteca',
   'editor.moduleDesign': 'Diseñar',
+  'editor.modulePresentation': 'Presentaciones',
+  'editor.moduleCommunication': 'Comunicación',
   'editor.bookComplexity': 'Complejidad del cuento',
   'editor.bookShort': 'Corto',
   'editor.bookMedium': 'Mediano',

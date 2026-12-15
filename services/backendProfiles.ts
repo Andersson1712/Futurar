@@ -1,6 +1,14 @@
 import { apiFetch, apiFetchPublic } from './backendApi';
 import type { Student, StudentSettings } from '../types/database';
 
+export interface ProfileModulesPayload {
+  create: boolean;
+  library: boolean;
+  design: boolean;
+  presentation?: boolean;
+  communication?: boolean;
+}
+
 export interface ProfileSettingsPayload {
   scanInterval: number;
   scanColumns: number;
@@ -13,7 +21,7 @@ export interface ProfileSettingsPayload {
   uppercase: boolean;
   voiceGender: string;
   fontSize: string;
-  modules: { create: boolean; library: boolean; design: boolean };
+  modules: ProfileModulesPayload;
   bookStorySize: string;
   bookAudience: string;
 }
@@ -93,6 +101,18 @@ export function mapProfileSettings(
 ): StudentSettings | null {
   if (!settings) return null;
 
+  const rawModules =
+    settings.modules && typeof settings.modules === 'object'
+      ? (settings.modules as unknown as Record<string, unknown>)
+      : {};
+  const modules = {
+    create: rawModules.create !== false,
+    library: rawModules.library !== false,
+    design: rawModules.design !== false,
+    presentation: rawModules.presentation !== false,
+    communication: rawModules.communication !== false,
+  };
+
   return {
     id: '',
     student_id: '',
@@ -114,7 +134,7 @@ export function mapProfileSettings(
     uppercase: settings.uppercase,
     voice_gender: settings.voiceGender,
     font_size: settings.fontSize,
-    modules: settings.modules,
+    modules,
     book_story_size: settings.bookStorySize,
     book_audience: settings.bookAudience,
   };

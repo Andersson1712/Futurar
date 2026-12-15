@@ -12,6 +12,8 @@ export interface ProfileModules {
   create: boolean;
   library: boolean;
   design: boolean;
+  presentation: boolean;
+  communication: boolean;
 }
 
 export interface ProfileSettings {
@@ -82,6 +84,8 @@ export const DEFAULT_PROFILE_MODULES: ProfileModules = {
   create: true,
   library: true,
   design: true,
+  presentation: true,
+  communication: true,
 };
 
 export const DEFAULT_PROFILE_SETTINGS: ProfileSettings = {

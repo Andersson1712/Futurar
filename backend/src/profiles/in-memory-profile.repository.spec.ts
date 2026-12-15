@@ -59,13 +59,25 @@ describe('InMemoryProfileRepository (SPEC-021)', () => {
     await repository.saveSettings(created.id, {
       ...DEFAULT_PROFILE_SETTINGS,
       bookStorySize: 'large',
-      modules: { create: true, library: false, design: true },
+      modules: {
+        create: true,
+        library: false,
+        design: true,
+        presentation: true,
+        communication: true,
+      },
     });
 
     const settings = await repository.getSettings(created.id);
     expect(settings).toMatchObject({
       bookStorySize: 'large',
-      modules: { create: true, library: false, design: true },
+      modules: {
+        create: true,
+        library: false,
+        design: true,
+        presentation: true,
+        communication: true,
+      },
     });
   });
 });

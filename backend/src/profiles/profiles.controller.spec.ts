@@ -95,7 +95,7 @@ describe('ProfilesController (SPEC-021)', () => {
       .send({
         bookStorySize: 'large',
         bookAudience: 'teen',
-        modules: { design: false },
+        modules: { design: false, presentation: false },
         inputMode: 'touch',
       })
       .expect(200);
@@ -104,7 +104,13 @@ describe('ProfilesController (SPEC-021)', () => {
       bookStorySize: 'large',
       bookAudience: 'teen',
       inputMode: 'touch',
-      modules: { create: true, library: true, design: false },
+      modules: {
+        create: true,
+        library: true,
+        design: false,
+        presentation: false,
+        communication: true,
+      },
     });
   });
 

@@ -285,6 +285,8 @@ function mapSettings(row: SettingsRow): ProfileSettings {
       create: modules.create !== false,
       library: modules.library !== false,
       design: modules.design !== false,
+      presentation: modules.presentation !== false,
+      communication: modules.communication !== false,
     },
     bookStorySize: (row.book_story_size as StorySize) ?? 'medium',
     bookAudience: (row.book_audience as Audience) ?? 'child',
