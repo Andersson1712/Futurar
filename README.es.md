@@ -37,15 +37,15 @@ para operación por único pulsador.
 | Frontend | React 19 + TypeScript 5.8 + Vite 6 (dev en `:3000`) |
 | Backend | NestJS 12 + TypeScript 6 (API en `:3001`, Node >= 20.19) |
 | Datos / Auth | Supabase (Postgres + Auth); el backend es el único dueño de datos |
-| IA | Gemini, alcanzado **solo** a través del backend |
+| IA | Gemini + OpenRouter (allowlist curada de texto/imagen, detrás de flags), alcanzados **solo** a través del backend |
 | Tests | Vitest + Testing Library + MSW + Playwright (frontend); Jest (backend) |
 
 ## Estructura del repositorio
 
 ```
 .                 Frontend: components/ contexts/ hooks/ services/ utils/ types.ts
-backend/          API Nest: src/ai (proveedores), src/{actions,profiles,books,admin,jobs}
-backend/supabase/ Migraciones SQL (aplicar en orden, 0001 -> 0008)
+backend/          API Nest: src/{ai,actions,profiles,books,designs,presentations,communications,exports,jobs,observability}
+backend/supabase/ Migraciones SQL (aplicar en orden, 0000 -> 0015)
 docs/             specs/ (SDD), accessibility/, security/, adr/, guides/, architecture/
 scripts/          Herramientas del repo (guarda de Supabase, gobernanza GitHub)
 e2e/              Specs end-to-end de Playwright y helpers
@@ -78,8 +78,12 @@ proyecto Supabase. Los endpoints de IA quedan apagados hasta poner
   `VITE_API_URL`. Solo Auth — **nunca** pongas una clave de IA acá.
 - **Backend** (`backend/.env`): `PORT`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`,
   `GEMINI_API_KEY`, `AI_ENDPOINTS_ENABLED`, `QUEUE_DRIVER`, `LOG_LEVEL` y las variables
-  opcionales de credenciales/cola/imágenes. Ver `backend/.env.example` para la
-  lista completa y documentada.
+  opcionales de credenciales/cola/imágenes. Flags por vertical y del segundo proveedor,
+  todos apagados por defecto: `DESIGN_ENDPOINTS_ENABLED`, `DESIGN_IMAGES_ENABLED`,
+  `PRESENTATION_ENDPOINTS_ENABLED`, `PRESENTATION_IMAGES_ENABLED`,
+  `COMMUNICATION_ENDPOINTS_ENABLED`, `COMMUNICATION_IMAGES_ENABLED`, `EXPORTS_ENABLED`,
+  `AI_CREDENTIALS_ENABLED`, `OPENROUTER_ENABLED` (solo dev hasta documentar la revisión
+  de privacidad). Ver `backend/.env.example` para la lista completa y documentada.
 - Nunca commitees `.env*` ni secretos. Ver [`SECURITY.md`](SECURITY.md).
 
 ## Observabilidad

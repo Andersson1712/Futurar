@@ -37,15 +37,15 @@ single-switch operation.
 | Frontend | React 19 + TypeScript 5.8 + Vite 6 (dev server on `:3000`) |
 | Backend | NestJS 12 + TypeScript 6 (API on `:3001`, Node >= 20.19) |
 | Data / Auth | Supabase (Postgres + Auth); backend is the only data owner |
-| AI | Gemini, reached **only** through the backend |
+| AI | Gemini + OpenRouter (curated text/image allowlist, flag-gated), reached **only** through the backend |
 | Tests | Vitest + Testing Library + MSW + Playwright (frontend); Jest (backend) |
 
 ## Repository layout
 
 ```
 .                 Frontend: components/ contexts/ hooks/ services/ utils/ types.ts
-backend/          Nest API: src/ai (providers), src/{actions,profiles,books,admin,jobs}
-backend/supabase/ SQL migrations (apply in order, 0001 -> 0008)
+backend/          Nest API: src/{ai,actions,profiles,books,designs,presentations,communications,exports,jobs,observability}
+backend/supabase/ SQL migrations (apply in order, 0000 -> 0015)
 docs/             specs/ (SDD), accessibility/, security/, adr/, guides/, architecture/
 scripts/          Repo tooling (Supabase import guard, GitHub governance)
 e2e/              Playwright end-to-end specs and helpers
@@ -78,8 +78,12 @@ required backend variables are set.
   `VITE_API_URL`. Auth only — **never** put an AI key here.
 - **Backend** (`backend/.env`): `PORT`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`,
   `GEMINI_API_KEY`, `AI_ENDPOINTS_ENABLED`, `QUEUE_DRIVER`, `LOG_LEVEL`, and the optional
-  credential/queue/book variables. See `backend/.env.example` for the full,
-  documented list.
+  credential/queue/book variables. Per-vertical and second-provider flags, all off by
+  default: `DESIGN_ENDPOINTS_ENABLED`, `DESIGN_IMAGES_ENABLED`,
+  `PRESENTATION_ENDPOINTS_ENABLED`, `PRESENTATION_IMAGES_ENABLED`,
+  `COMMUNICATION_ENDPOINTS_ENABLED`, `COMMUNICATION_IMAGES_ENABLED`, `EXPORTS_ENABLED`,
+  `AI_CREDENTIALS_ENABLED`, `OPENROUTER_ENABLED` (dev only until the privacy review is
+  documented). See `backend/.env.example` for the full, documented list.
 - Never commit `.env*` or any secret. See [`SECURITY.md`](SECURITY.md).
 
 ## Observability

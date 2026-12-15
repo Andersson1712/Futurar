@@ -274,6 +274,8 @@ Leyenda:
 - [ ] Deuda (SPEC-034 D4): RLS sigue apagado en `teachers`/`stories`/`usage_sessions` por decisión del owner — cerrar en su propio SPEC si hiciera falta
 - [ ] Deuda: `e2e/student-entry.spec.ts:33` afirma un spinner transitorio con el timeout default (5 s) y es flaky
 - [ ] Deuda: `services/supabase.ts` mantiene un fallback hardcodeado de URL + anon key; conviene dejarlo solo por env
+- [x] Docs: README/README.es/architecture alineados con el estado real (Gemini + OpenRouter, migraciones 0000→0015, módulos `designs`/`presentations`/`communications`/`exports`, flags por vertical documentados en README).
+- [ ] Deuda: `backend/.env.example` no lista `DESIGN_ENDPOINTS_ENABLED`, `DESIGN_IMAGES_ENABLED`, `PRESENTATION_ENDPOINTS_ENABLED`, `PRESENTATION_IMAGES_ENABLED`, `COMMUNICATION_ENDPOINTS_ENABLED`, `COMMUNICATION_IMAGES_ENABLED`, `EXPORTS_ENABLED`, `OPENROUTER_ENABLED` ni `LOG_LEVEL` — bloqueado 2026-12-14 por la guarda de rutas sensibles (no permite leer ni editar archivos que matcheen `.env*`); requiere plan explícito del owner.
 
 ---
 
