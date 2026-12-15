@@ -248,7 +248,7 @@ Leyenda:
 
 ### EPIC 9.1 — Nuevos verticales
 - [x] SPEC-029: Diseños (flyers) — framework de verticales + primer vertical (merge #38)
-- [ ] SPEC-029B: Presentaciones (implementada en `feat/spec-029b-presentations`; pendiente PR, e2e y aplicar `0011`)
+- [ ] SPEC-029B: Presentaciones (implementada con e2e en `feat/spec-029b-presentations`; pendiente PR a `dev` y aplicar `0011`)
 - [ ] SPEC-029: Comunicación (cómo me siento, pedir ayuda, etc.) (follow-up 029C)
 - [ ] SPEC-029D (propuesta): dedicatoria y favoritos para diseños (hoy solo libros)
 
@@ -273,15 +273,19 @@ Leyenda:
 
 ## Deuda verificada — auditoría 2026-11-22
 
-- [ ] Ops: aplicar `0010_openrouter.sql` (MEMORY solo certifica 0000–0009) y documentar
-  `DESIGN_ENDPOINTS_ENABLED`, `DESIGN_IMAGES_ENABLED`, `OPENROUTER_ENABLED` y `LOG_LEVEL`
-  en `backend/.env.example` (hoy no figuran).
+- [ ] Ops: documentar `DESIGN_ENDPOINTS_ENABLED`, `DESIGN_IMAGES_ENABLED`,
+  `PRESENTATION_ENDPOINTS_ENABLED`, `OPENROUTER_ENABLED` y `LOG_LEVEL` en
+  `backend/.env.example` (bloqueado 2026-12-14: la guarda de rutas sensibles no deja
+  leer ni editar archivos `.env*`; necesita un plan explícito del owner).
+- [ ] Ops: aplicar `0010_openrouter.sql` y `0011_presentations.sql` (el owner ya aplicó
+  0000–0009; 0010 y 0011 pendientes de confirmación).
 - [ ] Seguridad: rotar Gemini key (SPEC-001), `AI_SECRETS_MASTER_KEY`, bucket `book-images`
   (+ prefijo `designs/`) y revisión de privacidad antes de OpenRouter fuera de dev.
 - [ ] Propósito: los diseños no se pueden dedicar ni marcar favoritos (`backendDesigns`
   fija `dedication_*: null`, `is_favorite: false`; el lector exige `bookId`) → SPEC-029D.
-- [ ] Docs: README/README.es/architecture dicen "Gemini" y "migraciones 0001→0008"
-  (real: Gemini + OpenRouter, hasta 0010); specs mergeadas siguen en `Status: proposed`.
+- [x] Docs: README/README.es/architecture alineados con el estado real (Gemini +
+  OpenRouter, migraciones 0000→0011, módulos `designs` y `presentations`); specs mergeadas
+  ya con `Status: implemented`.
 - [ ] Legacy `stories`/`usage_sessions` siguen read-only sin SPEC de migración/limpieza.
 - [x] Drift del roadmap corregido: SPEC-015 marcado, 023C registrado, PRs verificados.
 

@@ -37,7 +37,7 @@ single-switch operation.
 | Frontend | React 19 + TypeScript 5.8 + Vite 6 (dev server on `:3000`) |
 | Backend | NestJS 12 + TypeScript 6 (API on `:3001`, Node >= 20.19) |
 | Data / Auth | Supabase (Postgres + Auth); backend is the only data owner |
-| AI | Gemini, reached **only** through the backend |
+| AI | Gemini + OpenRouter (curated text/image allowlist, flag-gated), reached **only** through the backend |
 | Tests | Vitest + Testing Library + MSW + Playwright (frontend); Jest (backend) |
 
 ## Repository layout
@@ -45,7 +45,7 @@ single-switch operation.
 ```
 .                 Frontend: components/ contexts/ hooks/ services/ utils/ types.ts
 backend/          Nest API: src/ai (providers), src/{actions,profiles,books,admin,jobs}
-backend/supabase/ SQL migrations (apply in order, 0001 -> 0008)
+backend/supabase/ SQL migrations (apply in order, 0000 -> 0011)
 docs/             specs/ (SDD), accessibility/, security/, adr/, guides/, architecture/
 scripts/          Repo tooling (Supabase import guard, GitHub governance)
 e2e/              Playwright end-to-end specs and helpers

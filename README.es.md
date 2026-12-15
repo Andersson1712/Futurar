@@ -37,7 +37,7 @@ para operación por único pulsador.
 | Frontend | React 19 + TypeScript 5.8 + Vite 6 (dev en `:3000`) |
 | Backend | NestJS 12 + TypeScript 6 (API en `:3001`, Node >= 20.19) |
 | Datos / Auth | Supabase (Postgres + Auth); el backend es el único dueño de datos |
-| IA | Gemini, alcanzado **solo** a través del backend |
+| IA | Gemini + OpenRouter (allowlist curada de texto/imagen, detrás de flags), alcanzados **solo** a través del backend |
 | Tests | Vitest + Testing Library + MSW + Playwright (frontend); Jest (backend) |
 
 ## Estructura del repositorio
@@ -45,7 +45,7 @@ para operación por único pulsador.
 ```
 .                 Frontend: components/ contexts/ hooks/ services/ utils/ types.ts
 backend/          API Nest: src/ai (proveedores), src/{actions,profiles,books,admin,jobs}
-backend/supabase/ Migraciones SQL (aplicar en orden, 0001 -> 0008)
+backend/supabase/ Migraciones SQL (aplicar en orden, 0000 -> 0011)
 docs/             specs/ (SDD), accessibility/, security/, adr/, guides/, architecture/
 scripts/          Herramientas del repo (guarda de Supabase, gobernanza GitHub)
 e2e/              Specs end-to-end de Playwright y helpers

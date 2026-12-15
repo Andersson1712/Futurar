@@ -33,11 +33,12 @@
 - Profiles (SPEC-021): `ProfilesModule` CRUD scoped by JWT teacher, soft delete, `PUT /settings`, read-only `GET /options`; generation defaults from `book_story_size`/`book_audience`.
 - Contacts/dedications (SPEC-022): `profile_contacts` (1:N, cascade); book-level `dedication_to/reason/position` + `is_favorite`; reader modal uses contacts, PDF prefills; legacy `stories` read-only.
 - Actions catalog (SPEC-023/023B/023C): `actions → action_options → action_option_items`; per-profile enablement, quotas (`max_enabled`, `max_per_page`) → 422 `LIMIT_EXCEEDED`; new teachers seed 79 intro items; wizard pages by level.
-- Docs (SPEC-025): README EN/ES, CONTRIBUTING/SECURITY/CODE_OF_CONDUCT, 6 ADRs, guides; drift: README says Gemini-only and migrations 0001→0008 (real: +OpenRouter, 0010).
+- Docs (SPEC-025): README EN/ES, CONTRIBUTING/SECURITY/CODE_OF_CONDUCT, 6 ADRs, guides; drift corregido 2026-12-14: README/README.es/architecture ya dicen Gemini + OpenRouter y migraciones 0000→0011, con los módulos `designs` y `presentations`.
+- Supabase MCP self-hosted: project `opencode.json` uses V2 `mcp.servers.supabase` (`oauth:false`, `protocol:legacy`); Kong `/mcp` denies by default (403) and self-hosted MCP has no OAuth (use Kong ip-restriction + SSH tunnel); Supabase skills installed in `.agents/skills` with `skills-lock.json`.
 
 ## Next Steps
 - [!] Owner: rotate Gemini key; apply 0010; `AI_SECRETS_MASTER_KEY`; `book-images` bucket (+designs prefix); `LOG_LEVEL=info`; privacy review before `OPENROUTER_ENABLED=true` outside dev.
-- [ ] Add `DESIGN_ENDPOINTS_ENABLED`/`DESIGN_IMAGES_ENABLED`/`OPENROUTER_ENABLED` to `backend/.env.example`.
+- [ ] Add `DESIGN_ENDPOINTS_ENABLED`/`DESIGN_IMAGES_ENABLED`/`PRESENTATION_ENDPOINTS_ENABLED`/`OPENROUTER_ENABLED`/`LOG_LEVEL` to `backend/.env.example` — blocked by the sensitive-path guard; needs an explicit owner plan.
 - [ ] PR #39 (dev→main) and #59 (docs/dev-onboarding): green+mergeable, awaiting review/merge.
 - [ ] Decide + spec designs dedication/favorites (SPEC-029D) so the purpose holds beyond books.
-- [ ] SPEC-029B presentaciones approved 2026-11-23 and **implemented** on `feat/spec-029b-presentations` (backend pipeline + API + `0011`, reader, wizard, library, e2e); pending PR and the owner applying `0011` + `PRESENTATION_ENDPOINTS_ENABLED`; then 029C, 031 export, 030 TTS es-AR, 032, 033B/C; 026 paused.
+- [ ] SPEC-029B presentaciones approved 2026-11-23 and **implemented** on `feat/spec-029b-presentations` (backend pipeline + API + `0011`, reader, wizard, library, e2e) plus the docs-debt commit; pending PR/merge and the owner applying `0011` + `PRESENTATION_ENDPOINTS_ENABLED`; then 029C, 031 export, 030 TTS es-AR, 032, 033B/C; 026 paused.
