@@ -94,3 +94,73 @@ describe('StudentEditor module toggles (SPEC-035)', () => {
     expect(checkboxFor(t('editor.moduleCommunication'))).not.toBeChecked();
   });
 });
+
+describe('StudentEditor book complexity values', () => {
+  const STUDENT = {
+    id: 'student-1',
+    teacher_id: 'teacher-1',
+    name: 'Ana',
+    age: null,
+    birthdate: null,
+    avatar_icon: 'person',
+    notes: null,
+    is_active: true,
+    created_at: null,
+    updated_at: null,
+    student_settings: {
+      id: 'settings-1',
+      student_id: 'student-1',
+      content_filter_level: null,
+      max_stories_per_day: null,
+      preferred_protagonists: null,
+      preferred_sceneries: null,
+      preferred_styles: null,
+      theme: null,
+      updated_at: null,
+      scan_interval: 3000,
+      scan_columns: 2,
+      voice_feedback: true,
+      sound_enabled: true,
+      sweep_enabled: true,
+      input_mode: 'scan',
+      line_height: 'normal',
+      bold_titles: false,
+      uppercase: false,
+      voice_gender: 'auto',
+      font_size: 'normal',
+      modules: {
+        create: true,
+        library: true,
+        design: true,
+        presentation: true,
+        communication: true,
+      },
+      book_story_size: 'medium',
+      book_audience: 'child',
+    },
+  } as const;
+
+  it.each([
+    ['Largo', 'large'],
+    ['Corto', 'small'],
+  ])('saves the backend story size for %s', (label, expected) => {
+    const onSave = vi.fn();
+    render(
+      <StudentEditor
+        student={STUDENT as never}
+        onSave={onSave}
+        onCancel={vi.fn()}
+        iconOptions={['face']}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Accesibilidad' }));
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    fireEvent.click(screen.getByRole('button', { name: /Guardar Cambios/ }));
+
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave.mock.calls[0][1]).toMatchObject({
+      book_story_size: expected,
+    });
+  });
+});

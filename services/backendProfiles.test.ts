@@ -82,7 +82,7 @@ describe('backendProfiles (SPEC-021)', () => {
 
     const saved = await saveProfileSettings('student-1', {
       scan_interval: 5000,
-      book_story_size: 'long',
+      book_story_size: 'large',
       book_audience: 'teen',
       modules: {
         create: true,
@@ -95,7 +95,7 @@ describe('backendProfiles (SPEC-021)', () => {
 
     expect(captured).toMatchObject({
       scanInterval: 5000,
-      bookStorySize: 'long',
+      bookStorySize: 'large',
       bookAudience: 'teen',
       modules: {
         create: true,
@@ -106,7 +106,7 @@ describe('backendProfiles (SPEC-021)', () => {
       },
     });
     expect(captured).not.toHaveProperty('scan_interval');
-    expect(saved.bookStorySize).toBe('long');
+    expect(saved.bookStorySize).toBe('large');
   });
 
   it('deactivates a profile', async () => {
