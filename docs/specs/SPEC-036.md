@@ -1,6 +1,7 @@
 # SPEC-036 — Per-teacher AI provider, model and TTS selection + OpenRouter key UI
 
-- Status: **draft — awaiting owner approval**
+- Status: **approved** (owner approved 2026-12-17; TTS consumer flow decided
+  the same day: read-aloud of the book)
 - Phase: 9 / EPIC 9.5
 - Depends on: SPEC-033 (OpenRouter allowlist), SPEC-033B (per-teacher model
   picker), SPEC-033D (provider-aware secret resolution), SPEC-020 (encrypted
@@ -144,6 +145,40 @@ leaves the teacher with no control over model quality or cost.
   rendered disabled with the reason; when Gemini discovery is `list_failed`
   the Gemini model selects are disabled and an accessible error with a retry
   action is shown. "Restaurar valores" restores provider + model + TTS fields.
+- **D9 TTS read-aloud consumer (owner decision 2026-12-17: "Conectar un flujo
+  real" → "Lectura en voz alta del cuento").** The student reader's existing
+  "Leer cuento en voz alta" action (`components/StoryReader.tsx` `id: 'read'`)
+  narrates backend-stored books with the Gemini voice instead of the browser
+  voice. Contract:
+  - `POST /api/v1/books/:id/narration` (bearer teacher, `SupabaseAuthGuard`),
+    JSON body `{ "page": <1-based page number> }`. The server reads the text
+    of that page from the stored book version (`BooksService.get` — ownership
+    checked, 404 when not owned), calls `TTS_GENERATOR.synthesize({ text,
+    tenantId: <ownerId> })` (which resolves model/voice/language through
+    `resolveTts`), wraps raw `audio/L16` PCM in a WAV (RIFF) container so the
+    browser can play it, and answers 200 JSON:
+    `{ "page": 1, "totalPages": 10, "audioBase64": "…", "mimeType":
+    "audio/wav", "model": "…", "voice": "…", "language": "…" }`.
+    Other provider mime types (already playable) pass through unchanged.
+    Errors use the existing `AiError` envelope: `404 BOOK_NOT_FOUND`,
+    `422 INVALID_PAGE` (out of range), provider/credential failures as
+    mapped by `toProviderError` (a missing Gemini key fails loudly, 503/
+    `PROVIDER_AUTH_FAILED`-class codes — never a silent browser fallback
+    server-side).
+  - Student reader (`StoryReader`): when `bookId` is present the `read`
+    action plays page 1 then requests pages 2…`totalPages` sequentially,
+    playing each with an `Audio`/blob URL until the book ends; `stopSpeaking`
+    and unmount stop playback. Narration stops when the student selects any
+    other action. Each request is one page so audio payloads stay small
+    (a page's PCM is well under a megabyte). Legacy stories without `bookId`
+    keep the current browser-voice `onRead(content)` behaviour. If narration
+    fails (network, provider, missing key) the reader falls back to the
+    browser voice for the whole content via `onRead(content)` so the student
+    is never left silent, and announces an accessible status message
+    (`role="status"`, `aria-live="polite"`, es-AR via `t()`).
+  - No server-side audio cache or storage in this spec: each play of a page
+    synthesizes it (cost tracking stays on the existing job metrics; tenant
+    budgets are SPEC-033C).
 
 ## Contracts
 
@@ -262,8 +297,15 @@ normal flow) — the code does not auto-apply it.
 - **AC-9** All controls are ≥44×44px, labelled, keyboard operable, and every
   status/error message is announced (`role="status"`, `aria-live="polite"`).
 - **AC-10** `GeminiTtsAdapter` uses `resolveTts(tenantId)` and its unit spec
-  proves the teacher's model/voice/language override env. (Note O2: no service
-  consumes `TTS_GENERATOR` yet, so this is proven at adapter level only.)
+  proves the teacher's model/voice/language override env.
+- **AC-11 (read-aloud)** `POST /api/v1/books/:id/narration` returns the WAV
+  audio for the requested page of an owned book, using the resolved TTS
+  preference; pages are 1-based, out-of-range → `422 INVALID_PAGE`, unknown or
+  foreign book → `404 BOOK_NOT_FOUND`, no stored row/data is modified on any
+  outcome. `StoryReader`'s `read` action plays every page in order using the
+  backend narration when `bookId` exists, stops on unmount/other action, and
+  on failure falls back to browser speech with an announced es-AR status
+  message; a legacy story without `bookId` still uses browser speech.
 
 ## Edge cases
 
@@ -292,6 +334,8 @@ Backend:
 - `backend/supabase/migrations/0016_teacher_ai_preferences.sql` (new)
 - `backend/src/ai/dto/model-preference.dto.ts`
 - `backend/src/ai/application/model-selection.service.ts` (+ spec)
+- `backend/src/books/books.module.ts`, `books.controller.ts`,
+  `books.service.ts` (narration endpoint + WAV wrapping) (+ specs)
 - `backend/src/ai/application/gemini-model-catalog.service.ts` (new, + spec)
 - `backend/src/ai/application/teacher-ai-settings.repository.ts`,
   `supabase-teacher-ai-settings.repository.ts`,
@@ -310,10 +354,13 @@ Backend:
 
 Frontend:
 - `components/ApiKeyPanel.tsx`, `components/AiModelPanel.tsx` (+ tests)
-- `services/backendCredentials.ts`, `services/backendModels.ts` (+ tests)
+- `components/StoryReader.tsx` (backend narration playback + fallback)
+- `services/backendCredentials.ts`, `services/backendModels.ts`,
+  `services/backendBooks.ts` (+ tests)
 - `utils/messages.ts` (new es-AR keys: `credentials.*` per provider,
   `models.providerLabel`, `models.ttsModelLabel`, `models.ttsVoiceLabel`,
-  `models.ttsLanguageLabel`, `models.retry`, availability reasons)
+  `models.ttsLanguageLabel`, `models.retry`, availability reasons,
+  `reader.narrationError`)
 
 Docs: `README.md`, `README.es.md`, `docs/architecture/*` (model/provider
 selection + OpenRouter key), `MEMORY.md` (≤50 lines).
@@ -340,15 +387,9 @@ touches credentials/provider selection (item 2). Requires independent
 
 ## Open points for the owner
 
-- **O2 TTS consumer.** `TTS_GENERATOR` has no consumer in the backend today
-  (the student TTS in the frontend is the browser voice). The panel will
-  offer the TTS choice and the adapter will honour it, but a generation flow
-  has to consume the port before the choice is audible end-to-end. Confirm
-  that this spec should only expose + honour the preference, or name the flow
-  (export? read-aloud?) that should consume it.
-- Resolved from the first draft: **O1** (Gemini catalogs — replaced by live
-  discovery; only TTS voices/languages stay documented constants) and **O3**
-  (branch — new branch from `dev`, see header).
+- None open. Resolved: **O1** (Gemini catalogs → live discovery; TTS
+  voices/languages stay documented constants), **O2** (TTS consumer → D9
+  read-aloud of the book), **O3** (branch → new branch from `dev`, see header).
 
 ## Out of scope
 
