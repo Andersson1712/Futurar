@@ -77,10 +77,10 @@ test.describe('board entry (SPEC-029C)', () => {
     await mockBoards(page);
     await page.goto('/');
 
-    await page.getByText('Ana').click();
-    await page.getByText('Comunicar').click();
+    await page.locator('[data-option]', { hasText: 'Ana' }).click();
+    await page.locator('[data-option]', { hasText: 'Comunicar' }).click();
     await expect(page.getByText('Elegí el tipo de tablero')).toBeVisible();
-    await page.getByText('Cómo me siento').click();
+    await page.locator('[data-option]', { hasText: 'Cómo me siento' }).click();
 
     await expect(page.getByText('Elegí el tema')).toBeVisible();
     await page.getByLabel('Tema del tablero').fill(BOARD_TOPIC);
@@ -88,10 +88,10 @@ test.describe('board entry (SPEC-029C)', () => {
     await page.getByText('Elegir cantidad').click();
 
     await expect(page.getByText('¿Cuántas celdas?')).toBeVisible();
-    await page.getByText('6 celdas').click();
+    await page.locator('[data-option]', { hasText: '6 celdas' }).click();
 
     await expect(page.getByText('Elegí el estilo del tablero')).toBeVisible();
-    await page.getByText('Acuarela').click();
+    await page.locator('[data-option]', { hasText: 'Acuarela' }).click();
 
     await expect(page.getByText(BOARD_TITLE)).toBeVisible({ timeout: 20_000 });
   });
@@ -103,15 +103,15 @@ test.describe('board entry (SPEC-029C)', () => {
     await mockBoards(page);
     await page.goto('/');
 
-    await page.getByText('Ana').click();
-    await page.getByText('Mi Biblioteca').click();
-    await expect(page.getByText(BOARD_TITLE)).toBeVisible();
+    await page.locator('[data-option]', { hasText: 'Ana' }).click();
+    await page.locator('[data-option]', { hasText: 'Mi Biblioteca' }).click();
+    await expect(page.locator('[data-option]', { hasText: BOARD_TITLE })).toBeVisible();
 
-    await page.getByText(BOARD_TITLE).click();
+    await page.locator('[data-option]', { hasText: BOARD_TITLE }).click();
     await expect(page.getByText(BOARD_TITLE)).toBeVisible({
       timeout: 20_000,
     });
-    await expect(page.getByText('Contento')).toBeVisible();
+    await expect(page.locator('[data-option]', { hasText: 'Contento' })).toBeVisible();
   });
 
   test('a failed board generation shows a localized error and lets the student retry', async ({
@@ -127,13 +127,13 @@ test.describe('board entry (SPEC-029C)', () => {
     );
     await page.goto('/');
 
-    await page.getByText('Ana').click();
-    await page.getByText('Comunicar').click();
-    await page.getByText('Cómo me siento').click();
+    await page.locator('[data-option]', { hasText: 'Ana' }).click();
+    await page.locator('[data-option]', { hasText: 'Comunicar' }).click();
+    await page.locator('[data-option]', { hasText: 'Cómo me siento' }).click();
     await page.getByLabel('Tema del tablero').fill(BOARD_TOPIC);
     await page.getByText('Elegir cantidad').click();
-    await page.getByText('6 celdas').click();
-    await page.getByText('Acuarela').click();
+    await page.locator('[data-option]', { hasText: '6 celdas' }).click();
+    await page.locator('[data-option]', { hasText: 'Acuarela' }).click();
 
     await expect(page.getByText('Elegí el estilo del tablero')).toBeVisible({
       timeout: 20_000,

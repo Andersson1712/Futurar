@@ -90,9 +90,12 @@ const DESIGN_SUMMARY = {
 };
 
 function optionContaining(label: string): HTMLElement {
-  const element = screen.getByText(label).closest('[data-option]');
+  const element = screen
+    .getAllByText(label)
+    .map((node) => node.closest('[data-option]'))
+    .find((candidate): candidate is HTMLElement => candidate instanceof HTMLElement);
 
-  if (!(element instanceof HTMLElement)) {
+  if (!element) {
     throw new Error(`Option ${label} not found`);
   }
 
@@ -123,8 +126,8 @@ describe('StudentLibrary designs merge (SPEC-029)', () => {
   it('shows diseños read-only alongside books', async () => {
     renderLibrary();
 
-    await screen.findByText('La aventura del dragón');
-    await screen.findByText('Mi fiesta de cumple');
+    await screen.findAllByText('La aventura del dragón');
+    await screen.findAllByText('Mi fiesta de cumple');
     expect(listStudentDesigns).toHaveBeenCalledWith('student-1');
   });
 
@@ -142,7 +145,7 @@ describe('StudentLibrary designs merge (SPEC-029)', () => {
     });
     renderLibrary(onSelectStory);
 
-    await screen.findByText('Mi fiesta de cumple');
+    await screen.findAllByText('Mi fiesta de cumple');
     fireEvent.pointerDown(optionContaining('Mi fiesta de cumple'));
 
     await screen.findByText('Abriendo tu diseño...');
@@ -161,7 +164,7 @@ describe('StudentLibrary designs merge (SPEC-029)', () => {
   it('has no axe violations with merged entries', async () => {
     const { container } = renderLibrary();
 
-    await screen.findByText('Mi fiesta de cumple');
+    await screen.findAllByText('Mi fiesta de cumple');
     await expectNoA11yViolations(container);
   });
 });

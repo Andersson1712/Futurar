@@ -81,9 +81,12 @@ vi.mock('../services/backendProfiles', async (importOriginal) => {
 });
 
 function optionContaining(label: string): HTMLElement {
-  const element = screen.getByText(label).closest('[data-option]');
+  const element = screen
+    .getAllByText(label)
+    .map((node) => node.closest('[data-option]'))
+    .find((candidate): candidate is HTMLElement => candidate instanceof HTMLElement);
 
-  if (!(element instanceof HTMLElement)) {
+  if (!element) {
     throw new Error(`Option ${label} not found`);
   }
 
@@ -99,7 +102,7 @@ describe('StudentApp autosave (SPEC-014)', () => {
   it('resumes the last story and wizard step after unmounting', async () => {
     const first = render(<StudentApp onSwitchToTeacher={vi.fn()} />);
 
-    await screen.findByText('Ana');
+    await screen.findAllByText('Ana');
     fireEvent.pointerDown(optionContaining('Ana'));
     await screen.findByText(t('wizard.menuTitle'));
 
@@ -163,7 +166,7 @@ describe('StudentApp public entry (SPEC-024)', () => {
 
     render(<StudentApp onSwitchToTeacher={vi.fn()} />);
 
-    await screen.findByText('Ana');
+    await screen.findAllByText('Ana');
     fireEvent.pointerDown(optionContaining('Ana'));
     await screen.findByText(t('wizard.menuTitle'));
 

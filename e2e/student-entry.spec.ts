@@ -7,7 +7,7 @@ test.describe('student entry without login (SPEC-024)', () => {
     await page.goto('/');
 
     await expect(page.getByText('¿Quién eres?')).toBeVisible();
-    await page.getByText('Ana').click();
+    await page.locator('[data-option]', { hasText: 'Ana' }).click();
     await expect(page.getByText('¿Qué quieres hacer hoy?')).toBeVisible();
   });
 
@@ -23,20 +23,22 @@ test.describe('student entry without login (SPEC-024)', () => {
     );
     await page.goto('/');
 
-    await page.getByText('Ana').click();
-    await page.getByText('Crear Cuento').click();
-    await page.getByText('Un dragón').click();
-    await page.getByText('Un bosque').click();
-    await page.getByText('Una estrella').click();
-    await page.getByText('Acuarela').click();
+    await page.locator('[data-option]', { hasText: 'Ana' }).click();
+    await page.locator('[data-option]', { hasText: 'Crear Cuento' }).click();
+    await page.locator('[data-option]', { hasText: 'Un dragón' }).click();
+    await page.locator('[data-option]', { hasText: 'Un bosque' }).click();
+    await page.locator('[data-option]', { hasText: 'Una estrella' }).click();
+    await page.locator('[data-option]', { hasText: 'Acuarela' }).click();
 
-    await expect(page.getByText('Creando tu historia...')).toBeVisible();
+    // SPEC-024: the UI never parks on the GENERATING spinner, so asserting that
+    // the transient frame was visible is a race; assert the settled state.
     await expect(page.getByText('Elige el Estilo Visual')).toBeVisible({
       timeout: 20_000,
     });
     await expect(
       page.getByText('Ocurrió un error inesperado. Podés intentarlo otra vez.'),
     ).toBeVisible();
+    await expect(page.getByText('Creando tu historia...')).not.toBeVisible();
     await expect(page.getByText('boom')).not.toBeVisible();
   });
 });

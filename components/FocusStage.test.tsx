@@ -1,7 +1,8 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import ScanningGrid from './ScanningGrid';
+import FocusStage from './FocusStage';
+import { speakOption } from '../utils/speech';
 import { ScanSettingsProvider } from '../contexts/ScanSettingsContext';
 import type { ScanOption } from '../types';
 
@@ -20,16 +21,34 @@ const OPTIONS: ScanOption[] = [
 ];
 
 function optionElement(label: string): HTMLElement {
-  const element = screen.getByText(label).closest('[data-option]');
+  const element = screen
+    .getAllByText(label)
+    .map((node) => node.closest('[data-option]'))
+    .find((candidate): candidate is HTMLElement => candidate instanceof HTMLElement);
 
-  if (!(element instanceof HTMLElement)) {
+  if (!element) {
     throw new Error(`Option ${label} not found`);
   }
 
   return element;
 }
 
-describe('ScanningGrid (SPEC-011)', () => {
+function renderStage(
+  props: Partial<React.ComponentProps<typeof FocusStage>> = {},
+) {
+  return render(
+    <FocusStage
+      options={OPTIONS}
+      onSelect={vi.fn()}
+      mapTitle="Opciones"
+      stepLabel="Paso"
+      scanInterval={1000}
+      {...props}
+    />,
+  );
+}
+
+describe('FocusStage (SPEC-011)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -40,7 +59,7 @@ describe('ScanningGrid (SPEC-011)', () => {
 
   it('selects the pressed option on pointerdown even when another is focused', () => {
     const onSelect = vi.fn();
-    render(<ScanningGrid options={OPTIONS} onSelect={onSelect} scanInterval={1000} />);
+    renderStage({ onSelect });
 
     // The scan focus starts on A; pressing B must win immediately.
     fireEvent.pointerDown(optionElement('Opción B'));
@@ -51,7 +70,7 @@ describe('ScanningGrid (SPEC-011)', () => {
 
   it('never selects on release alone', () => {
     const onSelect = vi.fn();
-    render(<ScanningGrid options={OPTIONS} onSelect={onSelect} scanInterval={1000} />);
+    renderStage({ onSelect });
 
     fireEvent.pointerUp(optionElement('Opción B'));
     fireEvent.click(optionElement('Opción B'));
@@ -61,7 +80,7 @@ describe('ScanningGrid (SPEC-011)', () => {
 
   it('ignores double activation from the synthetic click after pointerdown', () => {
     const onSelect = vi.fn();
-    render(<ScanningGrid options={OPTIONS} onSelect={onSelect} scanInterval={1000} />);
+    renderStage({ onSelect });
 
     const optionB = optionElement('Opción B');
     fireEvent.pointerDown(optionB);
@@ -72,7 +91,7 @@ describe('ScanningGrid (SPEC-011)', () => {
 
   it('still selects the scan-focused option with Space', () => {
     const onSelect = vi.fn();
-    render(<ScanningGrid options={OPTIONS} onSelect={onSelect} scanInterval={1000} />);
+    renderStage({ onSelect });
 
     fireEvent.keyDown(window, { code: 'Space' });
 
@@ -82,7 +101,7 @@ describe('ScanningGrid (SPEC-011)', () => {
 
   it('pauses the scan timer while a selection is in flight', () => {
     const onSelect = vi.fn();
-    render(<ScanningGrid options={OPTIONS} onSelect={onSelect} scanInterval={1000} />);
+    renderStage({ onSelect });
 
     fireEvent.pointerDown(optionElement('Opción B'));
     expect(onSelect).toHaveBeenCalledTimes(1);
@@ -95,7 +114,7 @@ describe('ScanningGrid (SPEC-011)', () => {
 
   it('falls back to the focused option when pressing outside the options', () => {
     const onSelect = vi.fn();
-    render(<ScanningGrid options={OPTIONS} onSelect={onSelect} scanInterval={1000} />);
+    renderStage({ onSelect });
 
     fireEvent.pointerDown(document.body);
 
@@ -105,14 +124,7 @@ describe('ScanningGrid (SPEC-011)', () => {
 
   it('ignores input while paused', () => {
     const onSelect = vi.fn();
-    render(
-      <ScanningGrid
-        options={OPTIONS}
-        onSelect={onSelect}
-        scanInterval={1000}
-        isPaused
-      />,
-    );
+    renderStage({ onSelect, isPaused: true });
 
     fireEvent.pointerDown(optionElement('Opción B'));
     fireEvent.pointerDown(document.body);
@@ -125,7 +137,13 @@ describe('ScanningGrid (SPEC-011)', () => {
     const onSelect = vi.fn();
     render(
       <ScanSettingsProvider initialSettings={{ sweepEnabled: false }}>
-        <ScanningGrid options={OPTIONS} onSelect={onSelect} scanInterval={1000} />
+        <FocusStage
+          options={OPTIONS}
+          onSelect={onSelect}
+          mapTitle="Opciones"
+          stepLabel="Paso"
+          scanInterval={1000}
+        />
       </ScanSettingsProvider>,
     );
 
@@ -139,9 +157,11 @@ describe('ScanningGrid (SPEC-011)', () => {
     const mouseSelect = vi.fn();
     render(
       <ScanSettingsProvider initialSettings={{ inputMode: 'mouse' }}>
-        <ScanningGrid
+        <FocusStage
           options={OPTIONS}
           onSelect={mouseSelect}
+          mapTitle="Opciones"
+          stepLabel="Paso"
           scanInterval={1000}
         />
       </ScanSettingsProvider>,
@@ -151,4 +171,81 @@ describe('ScanningGrid (SPEC-011)', () => {
     fireEvent.keyDown(window, { code: 'Space' });
     expect(mouseSelect).toHaveBeenCalledWith(OPTIONS[0]);
   });
+
+  it('advances the spotlight in scan order and keeps the active tile marked', () => {
+    renderStage();
+
+    expect(screen.getByText('Opción 1 de 2')).toBeInTheDocument();
+    expect(optionElement('Opción A').dataset.active).toBe('true');
+
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+
+    expect(screen.getByText('Opción 2 de 2')).toBeInTheDocument();
+    expect(optionElement('Opción B').dataset.active).toBe('true');
+    expect(optionElement('Opción A').dataset.active).toBe('false');
+  });
+
+  it('uses the configured column count on the numbered option map', () => {
+    const { rerender } = renderStage({ columns: 1 });
+    expect(optionElement('Opción A').parentElement?.className).toContain('grid-cols-1');
+
+    rerender(
+      <FocusStage
+        options={OPTIONS}
+        onSelect={vi.fn()}
+        mapTitle="Opciones"
+        stepLabel="Paso"
+        columns={3}
+        scanInterval={1000}
+      />,
+    );
+    expect(optionElement('Opción A').parentElement?.className).toContain('md:grid-cols-3');
+
+    rerender(
+      <FocusStage
+        options={OPTIONS}
+        onSelect={vi.fn()}
+        mapTitle="Opciones"
+        stepLabel="Paso"
+        columns={4}
+        scanInterval={1000}
+      />,
+    );
+    expect(optionElement('Opción A').parentElement?.className).toContain('lg:grid-cols-4');
+  });
+
+  it('shows the empty state instead of tiles when there are no options', () => {
+    renderStage({ options: [], emptyTitle: 'No hay módulos habilitados' });
+
+    expect(screen.getByRole('status')).toHaveTextContent('No hay módulos habilitados');
+    expect(document.querySelector('[data-option]')).toBeNull();
+  });
+  it('keeps the scan focus and voice when the parent recreates the options array', () => {
+    const onSelect = vi.fn();
+    const { rerender } = renderStage({ onSelect });
+    const speakMock = vi.mocked(speakOption);
+
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(screen.getByText('Opción 2 de 2')).toBeInTheDocument();
+    speakMock.mockClear();
+
+    rerender(
+      <FocusStage
+        options={OPTIONS.map((option) => ({ ...option }))}
+        onSelect={onSelect}
+        mapTitle="Opciones"
+        stepLabel="Paso"
+        scanInterval={1000}
+      />,
+    );
+
+    expect(screen.getByText('Opción 2 de 2')).toBeInTheDocument();
+    expect(optionElement('Opción B').dataset.active).toBe('true');
+    expect(speakMock).not.toHaveBeenCalled();
+  });
 });
+

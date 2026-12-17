@@ -53,8 +53,12 @@ describe('StudentLibrary columns (SPEC-035)', () => {
       />,
     );
 
-    const [title] = await screen.findAllByText('Cuento guardado');
-    const grid = title.closest('[data-option]')?.parentElement;
+    await screen.findAllByText('Cuento guardado');
+    const tile = screen
+      .getAllByText('Cuento guardado')
+      .map((node) => node.closest('[data-option]'))
+      .find((candidate): candidate is HTMLElement => candidate instanceof HTMLElement);
+    const grid = tile?.parentElement;
 
     expect(grid).toBeInstanceOf(HTMLElement);
     expect((grid as HTMLElement).className).toContain('md:grid-cols-3');

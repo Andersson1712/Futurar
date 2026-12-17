@@ -77,18 +77,18 @@ test.describe('presentation entry (SPEC-029B)', () => {
     await mockPresentations(page);
     await page.goto('/');
 
-    await page.getByText('Ana').click();
-    await page.getByText('Presentar').click();
+    await page.locator('[data-option]', { hasText: 'Ana' }).click();
+    await page.locator('[data-option]', { hasText: 'Presentar' }).click();
     await expect(page.getByText('Elegí el tema')).toBeVisible();
     await page.getByLabel('Tema de la presentación').fill(PRESENTATION_TOPIC);
     await expect(page.getByText('15 de 120 caracteres')).toBeVisible();
     await page.getByText('Elegir cantidad').click();
 
     await expect(page.getByText('¿Cuántas diapositivas?')).toBeVisible();
-    await page.getByText('5 diapositivas').click();
+    await page.locator('[data-option]', { hasText: '5 diapositivas' }).click();
 
     await expect(page.getByText('Elegí el estilo de la presentación')).toBeVisible();
-    await page.getByText('Acuarela').click();
+    await page.locator('[data-option]', { hasText: 'Acuarela' }).click();
 
     await expect(page.getByText(PRESENTATION_TITLE)).toBeVisible({ timeout: 20_000 });
   });
@@ -98,11 +98,11 @@ test.describe('presentation entry (SPEC-029B)', () => {
     await mockPresentations(page);
     await page.goto('/');
 
-    await page.getByText('Ana').click();
+    await page.locator('[data-option]', { hasText: 'Ana' }).click();
     await page.getByText('Mi Biblioteca').click();
-    await expect(page.getByText(PRESENTATION_TITLE)).toBeVisible();
+    await expect(page.locator('[data-option]', { hasText: PRESENTATION_TITLE })).toBeVisible();
 
-    await page.getByText(PRESENTATION_TITLE).click();
+    await page.locator('[data-option]', { hasText: PRESENTATION_TITLE }).click();
     await expect(page.getByText(PRESENTATION_TITLE)).toBeVisible({
       timeout: 20_000,
     });
@@ -121,12 +121,12 @@ test.describe('presentation entry (SPEC-029B)', () => {
     );
     await page.goto('/');
 
-    await page.getByText('Ana').click();
-    await page.getByText('Presentar').click();
+    await page.locator('[data-option]', { hasText: 'Ana' }).click();
+    await page.locator('[data-option]', { hasText: 'Presentar' }).click();
     await page.getByLabel('Tema de la presentación').fill(PRESENTATION_TOPIC);
     await page.getByText('Elegir cantidad').click();
-    await page.getByText('5 diapositivas').click();
-    await page.getByText('Acuarela').click();
+    await page.locator('[data-option]', { hasText: '5 diapositivas' }).click();
+    await page.locator('[data-option]', { hasText: 'Acuarela' }).click();
 
     await expect(page.getByText('Elegí el estilo de la presentación')).toBeVisible({
       timeout: 20_000,

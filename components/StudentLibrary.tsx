@@ -26,7 +26,7 @@ import {
 } from '../services/backendCommunications';
 import { MESSAGES, messageForErrorCode, t } from '../utils/messages';
 import { ApiError, NetworkError } from '../services/backendApi';
-import ScanningGrid from './ScanningGrid';
+import FocusStage from './FocusStage';
 import { speak, stopSpeaking } from '../utils/speech';
 import type { Story } from '../types/database';
 import type { ScanOption } from '../types';
@@ -301,63 +301,42 @@ const StudentLibrary: React.FC<StudentLibraryProps> = ({
     }
 
     return (
-        <div className="w-full max-w-5xl mx-auto">
-            {/* Header */}
-            <div className="text-center mb-8">
-                <h2 className="text-2xl md:text-4xl font-black mb-2 animate-fade-in">
-                    📚 Mi Biblioteca
-                </h2>
-                <p className="text-gray-400">
-                    {visibleEntries.length}{' '}
-                    {visibleEntries.length === 1 ? 'cuento' : 'cuentos'} guardados
-                </p>
-                <button
-                    type="button"
-                    onClick={() => setShowFavoritesOnly((prev) => !prev)}
-                    aria-pressed={showFavoritesOnly}
-                    className={`mt-4 min-h-11 px-5 py-3 rounded-xl border-2 font-bold inline-flex items-center gap-2 transition-all ${
-                        showFavoritesOnly
-                            ? 'border-primary bg-primary/20 text-white'
-                            : 'border-white/10 hover:border-white/30 text-gray-400'
-                    }`}
-                >
-                    <span className="material-symbols-outlined">
-                        {showFavoritesOnly ? 'star' : 'star_border'}
-                    </span>
-                    {showFavoritesOnly
-                        ? t('library.all')
-                        : t('library.favorites')}
-                </button>
-            </div>
-
-            {visibleEntries.length === 0 ? (
-                <div className="text-center py-12">
-                    <span className="material-symbols-outlined text-6xl text-gray-600">
-                        star_border
-                    </span>
-                    <p className="mt-4 text-lg text-gray-400">
-                        {t('library.favorites')}: 0
+        <FocusStage
+            options={storyOptions}
+            onSelect={handleSelect}
+            columns={scanColumns}
+            scanInterval={scanInterval}
+            soundEnabled={soundEnabled}
+            voiceEnabled={voiceEnabled}
+            isPaused={isPaused}
+            mapTitle="📚 Mi Biblioteca"
+            stepLabel="Mi Biblioteca"
+            studentName={studentName}
+            descriptionFor={(opt) => opt.description}
+            stageTop={
+                <div className="mt-4 flex flex-col items-center gap-3">
+                    <p className="text-base text-slate-400">
+                        {visibleEntries.length}{' '}
+                        {visibleEntries.length === 1 ? 'cuento' : 'cuentos'} guardados
                     </p>
                     <button
                         type="button"
-                        onClick={() => setShowFavoritesOnly(false)}
-                        className="mt-6 px-6 py-3 min-h-11 bg-primary rounded-xl font-bold hover:bg-primary/80 transition-colors"
+                        onClick={() => setShowFavoritesOnly((prev) => !prev)}
+                        aria-pressed={showFavoritesOnly}
+                        className={`inline-flex min-h-11 items-center gap-2 rounded-xl border-2 px-5 py-3 font-bold transition-all ${
+                            showFavoritesOnly
+                                ? 'border-primary bg-primary/20 text-white'
+                                : 'border-white/10 text-slate-400 hover:border-white/30'
+                        }`}
                     >
-                        {t('library.all')}
+                        <span className="material-symbols-outlined" aria-hidden="true">
+                            {showFavoritesOnly ? 'star' : 'star_border'}
+                        </span>
+                        {showFavoritesOnly ? t('library.all') : t('library.favorites')}
                     </button>
                 </div>
-            ) : (
-                <ScanningGrid
-                    options={storyOptions}
-                    onSelect={handleSelect}
-                    columns={scanColumns}
-                    scanInterval={scanInterval}
-                    soundEnabled={soundEnabled}
-                    voiceEnabled={voiceEnabled}
-                    isPaused={isPaused}
-                />
-            )}
-        </div>
+            }
+        />
     );
 };
 
