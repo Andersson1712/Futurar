@@ -50,6 +50,14 @@ import type { ScanOption } from '../types';
 
 // SPEC-023B: synthetic scan target that advances to the next options page.
 const MORE_OPTIONS_ID = '__more_options__';
+// Synthetic scan target that returns to the previous book wizard step.
+const WIZARD_BACK_ID = '__wizard_back__';
+const BOOK_WIZARD_BACK: Partial<Record<AppStep, AppStep>> = {
+    SELECT_PROTAGONIST: 'MENU',
+    SELECT_SCENERY: 'SELECT_PROTAGONIST',
+    SELECT_MISSION: 'SELECT_SCENERY',
+    SELECT_STYLE: 'SELECT_MISSION',
+};
 
 // Tipos locales
 interface StoryConfig {
@@ -613,9 +621,11 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
     const pageCount = wizardPages.length;
     const safePage = pageCount === 0 ? 0 : Math.min(optionPage, pageCount - 1);
     const currentPageOptions = wizardPages[safePage]?.options ?? [];
-    const pageOptions: ScanOption[] = pageCount > 1
-        ? [...currentPageOptions, { id: MORE_OPTIONS_ID, label: t('wizard.moreOptions'), icon: 'more_horiz' }]
-        : currentPageOptions;
+    const pageOptions: ScanOption[] = [
+        ...currentPageOptions,
+        ...(pageCount > 1 ? [{ id: MORE_OPTIONS_ID, label: t('wizard.moreOptions'), icon: 'more_horiz' }] : []),
+        ...(BOOK_WIZARD_BACK[step] ? [{ id: WIZARD_BACK_ID, label: t('wizard.back'), icon: 'arrow_back' }] : []),
+    ];
 
     useEffect(() => {
         setOptionPage(0);
@@ -769,7 +779,18 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
         speakWithState(opt.label);
     };
 
+    const handleWizardBack = () => {
+        const target = BOOK_WIZARD_BACK[step];
+        if (!target) return;
+        speakWithState(stepTitles[target] ?? '');
+        setStep(target);
+    };
+
     const handleWizardSelect = (opt: ScanOption) => {
+        if (opt.id === WIZARD_BACK_ID) {
+            handleWizardBack();
+            return;
+        }
         if (opt.id === MORE_OPTIONS_ID) {
             const next = nextPageIndex(safePage, pageCount);
             setOptionPage(next);

@@ -191,3 +191,50 @@ describe('StudentApp public entry (SPEC-024)', () => {
     await screen.findByText(messageForErrorCode('INTERNAL'));
   });
 });
+
+describe('StudentApp book wizard back navigation', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.clearAllMocks();
+  });
+
+  it('offers a back option on every book wizard step and returns to the previous step', async () => {
+    render(<StudentApp onSwitchToTeacher={vi.fn()} />);
+
+    await screen.findAllByText('Ana');
+    fireEvent.pointerDown(optionContaining('Ana'));
+    await screen.findByText(t('wizard.menuTitle'));
+
+    fireEvent.pointerDown(optionContaining(t('wizard.createStory')));
+    await screen.findByText(t('wizard.protagonistTitle'));
+    expect(optionContaining(t('wizard.back'))).toBeInTheDocument();
+
+    fireEvent.pointerDown(optionContaining('Un dragón'));
+    await screen.findByText(t('wizard.sceneryTitle'));
+    expect(optionContaining(t('wizard.back'))).toBeInTheDocument();
+
+    fireEvent.pointerDown(optionContaining('Un bosque'));
+    await screen.findByText(t('wizard.missionTitle'));
+    expect(optionContaining(t('wizard.back'))).toBeInTheDocument();
+
+    fireEvent.pointerDown(optionContaining('Una estrella'));
+    await screen.findByText(t('wizard.styleTitle'));
+    expect(optionContaining(t('wizard.back'))).toBeInTheDocument();
+
+    fireEvent.pointerDown(optionContaining(t('wizard.back')));
+    await screen.findByText(t('wizard.missionTitle'));
+    expect(screen.getAllByText('Una estrella').length).toBeGreaterThan(0);
+
+    fireEvent.pointerDown(optionContaining(t('wizard.back')));
+    await screen.findByText(t('wizard.sceneryTitle'));
+
+    fireEvent.pointerDown(optionContaining(t('wizard.back')));
+    await screen.findByText(t('wizard.protagonistTitle'));
+
+    fireEvent.pointerDown(optionContaining(t('wizard.back')));
+    await screen.findByText(t('wizard.menuTitle'));
+
+    fireEvent.pointerDown(optionContaining(t('wizard.createStory')));
+    await screen.findByText(t('wizard.protagonistTitle'));
+  });
+});
