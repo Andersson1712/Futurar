@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { expectNoA11yViolations } from '../test/a11y';
 import LoginForm from './LoginForm';
-import ScanningGrid from './ScanningGrid';
+import FocusStage from './FocusStage';
 import StudentLibrary from './StudentLibrary';
 import FloatingControls from './FloatingControls';
 import GlobalConfigModal from './GlobalConfigModal';
@@ -90,10 +90,15 @@ describe('a11y (SPEC-016)', () => {
     await expectNoA11yViolations(container);
   });
 
-  it('ScanningGrid has no axe violations', async () => {
+  it('FocusStage has no axe violations', async () => {
     const { container } = render(
       <ScanSettingsProvider>
-        <ScanningGrid options={OPTIONS} onSelect={vi.fn()} />
+        <FocusStage
+          options={OPTIONS}
+          onSelect={vi.fn()}
+          mapTitle="Opciones"
+          stepLabel="Paso"
+        />
       </ScanSettingsProvider>,
     );
 

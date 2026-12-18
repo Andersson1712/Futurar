@@ -82,9 +82,12 @@ function makeProfile(
 }
 
 function optionContaining(label: string): HTMLElement {
-  const element = screen.getByText(label).closest('[data-option]');
+  const element = screen
+    .getAllByText(label)
+    .map((node) => node.closest('[data-option]'))
+    .find((candidate): candidate is HTMLElement => candidate instanceof HTMLElement);
 
-  if (!(element instanceof HTMLElement)) {
+  if (!element) {
     throw new Error(`Option ${label} not found`);
   }
 
@@ -106,7 +109,7 @@ async function enterAsAna(profile: ProfilePayload): Promise<void> {
 
   render(<StudentApp onSwitchToTeacher={vi.fn()} />);
 
-  await screen.findByText('Ana');
+  await screen.findAllByText('Ana');
   fireEvent.pointerDown(optionContaining('Ana'));
   await screen.findByText(t('wizard.menuTitle'));
 }
@@ -149,7 +152,7 @@ describe('StudentApp per-student configuration (SPEC-035)', () => {
       }),
     );
 
-    expect(screen.getByText(t('wizard.library'))).toBeInTheDocument();
+    expect(screen.getAllByText(t('wizard.library')).length).toBeGreaterThan(0);
     expect(screen.queryByText(t('wizard.createStory'))).not.toBeInTheDocument();
     expect(screen.queryByText(t('wizard.design'))).not.toBeInTheDocument();
     expect(
@@ -169,9 +172,9 @@ describe('StudentApp per-student configuration (SPEC-035)', () => {
       }),
     );
 
-    expect(screen.getByText(t('wizard.createStory'))).toBeInTheDocument();
-    expect(screen.getByText(t('wizard.presentation'))).toBeInTheDocument();
-    expect(screen.getByText(t('wizard.communication'))).toBeInTheDocument();
+    expect(screen.getAllByText(t('wizard.createStory')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(t('wizard.presentation')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(t('wizard.communication')).length).toBeGreaterThan(0);
     expect(screen.queryByText(t('wizard.library'))).not.toBeInTheDocument();
     expect(screen.queryByText(t('wizard.design'))).not.toBeInTheDocument();
   });

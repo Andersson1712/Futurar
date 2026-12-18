@@ -92,11 +92,11 @@ test.describe('book EPUB export (SPEC-031)', () => {
     await mockExport(page);
     await page.goto('/');
 
-    await page.getByText('Ana').click();
-    await page.getByText('Mi Biblioteca').click();
-    await expect(page.getByText(BOOK_TITLE)).toBeVisible();
+    await page.locator('[data-option]', { hasText: 'Ana' }).click();
+    await page.locator('[data-option]', { hasText: 'Mi Biblioteca' }).click();
+    await expect(page.locator('[data-option]', { hasText: BOOK_TITLE })).toBeVisible();
 
-    await page.getByText(BOOK_TITLE).click();
+    await page.locator('[data-option]', { hasText: BOOK_TITLE }).click();
     await expect(page.getByText('Descargar PDF')).toBeVisible();
     await expect(page.getByText('Descargar EPUB')).toBeVisible();
 
@@ -121,9 +121,9 @@ test.describe('book EPUB export (SPEC-031)', () => {
     );
     await page.goto('/');
 
-    await page.getByText('Ana').click();
-    await page.getByText('Mi Biblioteca').click();
-    await page.getByText(BOOK_TITLE).click();
+    await page.locator('[data-option]', { hasText: 'Ana' }).click();
+    await page.locator('[data-option]', { hasText: 'Mi Biblioteca' }).click();
+    await page.locator('[data-option]', { hasText: BOOK_TITLE }).click();
     await page.getByText('Descargar EPUB').click();
 
     await expect(page.getByText('No pudimos generar el EPUB.')).toBeVisible({

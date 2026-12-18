@@ -53,9 +53,12 @@ vi.mock('../services/backendProfiles', async (importOriginal) => {
 });
 
 function optionContaining(label: string): HTMLElement {
-  const element = screen.getByText(label).closest('[data-option]');
+  const element = screen
+    .getAllByText(label)
+    .map((node) => node.closest('[data-option]'))
+    .find((candidate): candidate is HTMLElement => candidate instanceof HTMLElement);
 
-  if (!(element instanceof HTMLElement)) {
+  if (!element) {
     throw new Error(`Option ${label} not found`);
   }
 
@@ -71,9 +74,9 @@ describe('StudentApp TTS default (SPEC-018)', () => {
   it('speaks option guidance when the profile has no settings row', async () => {
     render(<StudentApp onSwitchToTeacher={vi.fn()} />);
 
-    await screen.findByText('Ana');
+    await screen.findAllByText('Ana');
     fireEvent.pointerDown(optionContaining('Ana'));
-    await screen.findByText('Crear Cuento');
+    await screen.findAllByText('Crear Cuento');
 
     fireEvent.pointerDown(optionContaining('Crear Cuento'));
 

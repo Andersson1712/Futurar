@@ -35,6 +35,7 @@ export const TRANSLATIONS = {
   'wizard.styleTitle': 'Elige el Estilo Visual',
   'wizard.generatingTitle': 'Creando tu historia...',
   'wizard.backToMenu': 'Volver al Menú',
+  'wizard.back': 'Atrás',
   'wizard.createStory': 'Crear Cuento',
   'wizard.library': 'Mi Biblioteca',
   'wizard.design': 'Diseñar',

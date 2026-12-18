@@ -70,10 +70,10 @@ test.describe('design entry (SPEC-029)', () => {
     await mockDesigns(page);
     await page.goto('/');
 
-    await page.getByText('Ana').click();
-    await page.getByText('Diseñar').click();
+    await page.locator('[data-option]', { hasText: 'Ana' }).click();
+    await page.locator('[data-option]', { hasText: 'Diseñar' }).click();
     await expect(page.getByText('Elegí el motivo')).toBeVisible();
-    await page.getByText('Cumpleaños').click();
+    await page.locator('[data-option]', { hasText: 'Cumpleaños' }).click();
 
     await expect(page.getByText('Escribí tu mensaje')).toBeVisible();
     await page.getByLabel('Mensaje del diseño').fill(DESIGN_MESSAGE);
@@ -81,7 +81,7 @@ test.describe('design entry (SPEC-029)', () => {
     await page.getByText('Elegir estilo').click();
 
     await expect(page.getByText('Elegí el estilo del diseño')).toBeVisible();
-    await page.getByText('Acuarela').click();
+    await page.locator('[data-option]', { hasText: 'Acuarela' }).click();
 
     await expect(page.getByText(DESIGN_TITLE)).toBeVisible({ timeout: 20_000 });
   });
@@ -91,11 +91,11 @@ test.describe('design entry (SPEC-029)', () => {
     await mockDesigns(page);
     await page.goto('/');
 
-    await page.getByText('Ana').click();
+    await page.locator('[data-option]', { hasText: 'Ana' }).click();
     await page.getByText('Mi Biblioteca').click();
-    await expect(page.getByText(DESIGN_TITLE)).toBeVisible();
+    await expect(page.locator('[data-option]', { hasText: DESIGN_TITLE })).toBeVisible();
 
-    await page.getByText(DESIGN_TITLE).click();
+    await page.locator('[data-option]', { hasText: DESIGN_TITLE }).click();
     await expect(page.getByText(DESIGN_TITLE)).toBeVisible({
       timeout: 20_000,
     });
@@ -114,12 +114,12 @@ test.describe('design entry (SPEC-029)', () => {
     );
     await page.goto('/');
 
-    await page.getByText('Ana').click();
-    await page.getByText('Diseñar').click();
-    await page.getByText('Cumpleaños').click();
+    await page.locator('[data-option]', { hasText: 'Ana' }).click();
+    await page.locator('[data-option]', { hasText: 'Diseñar' }).click();
+    await page.locator('[data-option]', { hasText: 'Cumpleaños' }).click();
     await page.getByLabel('Mensaje del diseño').fill(DESIGN_MESSAGE);
     await page.getByText('Elegir estilo').click();
-    await page.getByText('Acuarela').click();
+    await page.locator('[data-option]', { hasText: 'Acuarela' }).click();
 
     await expect(page.getByText('Elegí el estilo del diseño')).toBeVisible({
       timeout: 20_000,

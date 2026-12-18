@@ -89,11 +89,11 @@ test.describe('design PDF export (SPEC-031B)', () => {
     await mockDesignExport(page);
     await page.goto('/');
 
-    await page.getByText('Ana').click();
-    await page.getByText('Mi Biblioteca').click();
-    await expect(page.getByText(DESIGN_TITLE)).toBeVisible();
+    await page.locator('[data-option]', { hasText: 'Ana' }).click();
+    await page.locator('[data-option]', { hasText: 'Mi Biblioteca' }).click();
+    await expect(page.locator('[data-option]', { hasText: DESIGN_TITLE })).toBeVisible();
 
-    await page.getByText(DESIGN_TITLE).click();
+    await page.locator('[data-option]', { hasText: DESIGN_TITLE }).click();
     await expect(page.getByText('Descargar PDF')).toBeVisible();
 
     const [download] = await Promise.all([
@@ -117,9 +117,9 @@ test.describe('design PDF export (SPEC-031B)', () => {
     );
     await page.goto('/');
 
-    await page.getByText('Ana').click();
-    await page.getByText('Mi Biblioteca').click();
-    await page.getByText(DESIGN_TITLE).click();
+    await page.locator('[data-option]', { hasText: 'Ana' }).click();
+    await page.locator('[data-option]', { hasText: 'Mi Biblioteca' }).click();
+    await page.locator('[data-option]', { hasText: DESIGN_TITLE }).click();
     await page.getByText('Descargar PDF').click();
 
     await expect(page.getByText('No pudimos generar el PDF del diseño.')).toBeVisible({

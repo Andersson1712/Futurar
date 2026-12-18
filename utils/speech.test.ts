@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { pickSpanishVoice, type VoiceLike } from './speech';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { configureSpeechVoice, pickSpanishVoice, speak, stopSpeaking, type VoiceLike } from './speech';
 
 const VOICES: VoiceLike[] = [
   { name: 'English (US)', lang: 'en-US' },
@@ -49,5 +49,121 @@ describe('pickSpanishVoice (SPEC-015)', () => {
     ];
 
     expect(pickSpanishVoice(voices)?.lang).toBe('es-419');
+  });
+});
+
+
+class FakeUtterance {
+  text: string;
+  lang = '';
+  rate = 1;
+  volume = 1;
+  pitch = 1;
+  voice: unknown = null;
+  onstart: (() => void) | null = null;
+  onend: (() => void) | null = null;
+
+  constructor(text: string) {
+    this.text = text;
+  }
+}
+
+function installSpeechSynthesis(options: {
+  voices?: VoiceLike[];
+  speaking?: boolean;
+  pending?: boolean;
+}) {
+  const voices = options.voices ?? [];
+  const synth = {
+    speaking: options.speaking ?? false,
+    pending: options.pending ?? false,
+    paused: false,
+    cancel: vi.fn(),
+    resume: vi.fn(),
+    speak: vi.fn(),
+    getVoices: vi.fn(() => voices),
+  };
+
+  const previousUtterance = (globalThis as Record<string, unknown>).SpeechSynthesisUtterance;
+  const previousSynth = Object.getOwnPropertyDescriptor(window, 'speechSynthesis');
+
+  (globalThis as Record<string, unknown>).SpeechSynthesisUtterance = FakeUtterance;
+  Object.defineProperty(window, 'speechSynthesis', {
+    value: synth,
+    configurable: true,
+    writable: true,
+  });
+
+  return {
+    synth,
+    restore: () => {
+      (globalThis as Record<string, unknown>).SpeechSynthesisUtterance = previousUtterance;
+      if (previousSynth) Object.defineProperty(window, 'speechSynthesis', previousSynth);
+      else delete (window as unknown as Record<string, unknown>).speechSynthesis;
+    },
+  };
+}
+
+describe('speech synthesis', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    configureSpeechVoice({ gender: 'auto' });
+  });
+
+  it('speaks immediately with the selected Spanish voice when idle', () => {
+    configureSpeechVoice({ gender: 'auto' });
+    const { synth, restore } = installSpeechSynthesis({
+      voices: [{ name: 'Google español', lang: 'es-AR' }],
+    });
+
+    try {
+      const utterance = speak('Hola') as unknown as FakeUtterance;
+
+      expect(synth.cancel).not.toHaveBeenCalled();
+      expect(synth.speak).toHaveBeenCalledTimes(1);
+      expect(utterance.lang).toBe('es-AR');
+      expect(utterance.voice).toEqual({ name: 'Google español', lang: 'es-AR' });
+    } finally {
+      restore();
+    }
+  });
+
+  it('waits a tick after cancelling ongoing speech before speaking again', () => {
+    vi.useFakeTimers();
+    const { synth, restore } = installSpeechSynthesis({
+      voices: [{ name: 'Google español', lang: 'es-AR' }],
+      speaking: true,
+    });
+
+    try {
+      speak('Primera');
+
+      expect(synth.cancel).toHaveBeenCalledTimes(1);
+      expect(synth.speak).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(60);
+
+      expect(synth.speak).toHaveBeenCalledTimes(1);
+    } finally {
+      restore();
+    }
+  });
+
+  it('drops a pending utterance when speech is stopped', () => {
+    vi.useFakeTimers();
+    const { synth, restore } = installSpeechSynthesis({
+      voices: [{ name: 'Google español', lang: 'es-AR' }],
+      speaking: true,
+    });
+
+    try {
+      speak('Primera');
+      stopSpeaking();
+      vi.advanceTimersByTime(120);
+
+      expect(synth.speak).not.toHaveBeenCalled();
+    } finally {
+      restore();
+    }
   });
 });

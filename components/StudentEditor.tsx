@@ -1040,9 +1040,9 @@ const StudentEditor: React.FC<StudentEditorProps> = ({
                                 </label>
                                 <div className="flex flex-wrap gap-3">
                                     {[
-                                        { value: 'short', label: t('editor.bookShort') },
+                                        { value: 'small', label: t('editor.bookShort') },
                                         { value: 'medium', label: t('editor.bookMedium') },
-                                        { value: 'long', label: t('editor.bookLong') }
+                                        { value: 'large', label: t('editor.bookLong') }
                                     ].map(opt => (
                                         <button
                                             key={opt.value}

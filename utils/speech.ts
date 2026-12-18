@@ -108,6 +108,15 @@ const resolveVoice = (): SpeechSynthesisVoice | undefined => {
     );
 };
 
+const SPEAK_DELAY_MS = 60;
+let pendingSpeakTimer: number | null = null;
+
+const clearPendingSpeak = (): void => {
+    if (typeof window === 'undefined' || pendingSpeakTimer === null) return;
+    window.clearTimeout(pendingSpeakTimer);
+    pendingSpeakTimer = null;
+};
+
 /**
  * Speaks text using Web Speech API
  * @param text Text to speak
@@ -117,8 +126,20 @@ const resolveVoice = (): SpeechSynthesisVoice | undefined => {
 export const speak = (text: string, options: SpeakOptions = {}): SpeechSynthesisUtterance | null => {
     if (!text || typeof window === 'undefined') return null;
 
-    // Cancel any ongoing speech
-    window.speechSynthesis.cancel();
+    const synth = window.speechSynthesis;
+    if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return null;
+
+    clearPendingSpeak();
+
+    // Chromium drops the next utterance when cancel() and speak() run in the
+    // same task, so wait one tick after interrupting ongoing speech.
+    const interrupt = synth.speaking || synth.pending;
+    if (interrupt) {
+        synth.cancel();
+    }
+    if (synth.paused) {
+        synth.resume();
+    }
 
     const opts = { ...defaultOptions, ...options };
     const utterance = new SpeechSynthesisUtterance(text);
@@ -142,7 +163,23 @@ export const speak = (text: string, options: SpeakOptions = {}): SpeechSynthesis
         utterance.onend = opts.onEnd;
     }
 
-    window.speechSynthesis.speak(utterance);
+    const dispatch = (): void => {
+        try {
+            synth.speak(utterance);
+        } catch {
+            // Speech synthesis unavailable: stay silent instead of crashing UI.
+        }
+    };
+
+    if (interrupt) {
+        pendingSpeakTimer = window.setTimeout(() => {
+            pendingSpeakTimer = null;
+            dispatch();
+        }, SPEAK_DELAY_MS);
+    } else {
+        dispatch();
+    }
+
     return utterance;
 };
 
@@ -150,7 +187,8 @@ export const speak = (text: string, options: SpeakOptions = {}): SpeechSynthesis
  * Stops any ongoing speech synthesis
  */
 export const stopSpeaking = (): void => {
-    if (typeof window !== 'undefined') {
+    clearPendingSpeak();
+    if (typeof window !== 'undefined' && window.speechSynthesis) {
         window.speechSynthesis.cancel();
     }
 };

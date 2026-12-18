@@ -69,9 +69,12 @@ vi.mock('../services/backendProfiles', async (importOriginal) => {
 });
 
 function optionContaining(label: string): HTMLElement {
-  const element = screen.getByText(label).closest('[data-option]');
+  const element = screen
+    .getAllByText(label)
+    .map((node) => node.closest('[data-option]'))
+    .find((candidate): candidate is HTMLElement => candidate instanceof HTMLElement);
 
-  if (!(element instanceof HTMLElement)) {
+  if (!element) {
     throw new Error(`Option ${label} not found`);
   }
 
@@ -87,14 +90,14 @@ describe('StudentApp scan pagination (SPEC-023B)', () => {
   it('pages wizard options by level with a more-options target', async () => {
     render(<StudentApp onSwitchToTeacher={vi.fn()} />);
 
-    await screen.findByText('Ana');
+    await screen.findAllByText('Ana');
     fireEvent.pointerDown(optionContaining('Ana'));
     await screen.findByText(t('wizard.menuTitle'));
 
     fireEvent.pointerDown(optionContaining(t('wizard.createStory')));
     await screen.findByText(t('wizard.protagonistTitle'));
 
-    expect(screen.getByText('Un dragón')).toBeInTheDocument();
+    expect(screen.getAllByText('Un dragón').length).toBeGreaterThan(0);
     expect(screen.queryByText('Un robot')).not.toBeInTheDocument();
     expect(
       screen.getByText(t('wizard.pageIndicator', { current: 1, total: 2 })),
@@ -103,9 +106,9 @@ describe('StudentApp scan pagination (SPEC-023B)', () => {
     fireEvent.pointerDown(optionContaining(t('wizard.moreOptions')));
 
     await waitFor(() => {
-      expect(screen.getByText('Un robot')).toBeInTheDocument();
+      expect(screen.getAllByText('Un robot').length).toBeGreaterThan(0);
     });
-    expect(screen.getByText(t('wizard.moreOptions'))).toBeInTheDocument();
+    expect(screen.getAllByText(t('wizard.moreOptions')).length).toBeGreaterThan(0);
     expect(
       screen.getByText(t('wizard.pageIndicator', { current: 2, total: 2 })),
     ).toBeInTheDocument();
@@ -114,7 +117,7 @@ describe('StudentApp scan pagination (SPEC-023B)', () => {
   it('hides the page indicator when everything fits on one page', async () => {
     render(<StudentApp onSwitchToTeacher={vi.fn()} />);
 
-    await screen.findByText('Ana');
+    await screen.findAllByText('Ana');
     fireEvent.pointerDown(optionContaining('Ana'));
     await screen.findByText(t('wizard.menuTitle'));
 
