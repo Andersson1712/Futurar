@@ -20,15 +20,27 @@ vi.mock('../services/supabase', () => ({
 
 const API_KEY = 'AIzaSyTestKey1234567890abcdefg';
 
-const ACTIVE = {
+const GEMINI_ACTIVE = {
   provider: 'gemini',
-  keyHint: 'defg',
-  status: 'active',
+  keyHint: 'gem0',
+  status: 'active' as const,
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',
 };
 
-describe('ApiKeyPanel (SPEC-020)', () => {
+const OPENROUTER_ACTIVE = {
+  provider: 'openrouter',
+  keyHint: 'open',
+  status: 'active' as const,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+};
+
+type StoredCredential = Omit<typeof GEMINI_ACTIVE, 'provider'> & {
+  provider: string;
+};
+
+describe('ApiKeyPanel (SPEC-020, SPEC-036)', () => {
   beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
   afterEach(() => server.resetHandlers());
   afterAll(() => server.close());
@@ -37,57 +49,140 @@ describe('ApiKeyPanel (SPEC-020)', () => {
     vi.clearAllMocks();
   });
 
-  it('shows the empty state and saves a key without revealing it', async () => {
-    let stored: (typeof ACTIVE)[] = [];
+  it('renders a block per provider and saves one without touching the other', async () => {
+    let stored: StoredCredential[] = [];
+    const calls: string[] = [];
 
     server.use(
       http.get(`${API_BASE}/api/v1/ai/credentials`, () =>
         HttpResponse.json(stored),
       ),
-      http.put(`${API_BASE}/api/v1/ai/credentials/:provider`, async ({ request }) => {
-        const body = (await request.json()) as { apiKey: string };
-        stored = [{ ...ACTIVE, keyHint: body.apiKey.slice(-4) }];
+      http.put(
+        `${API_BASE}/api/v1/ai/credentials/:provider`,
+        async ({ params, request }) => {
+          const provider = String(params.provider);
+          calls.push(`PUT ${provider}`);
+          const body = (await request.json()) as { apiKey: string };
+          const metadata = {
+            ...(provider === 'gemini' ? GEMINI_ACTIVE : OPENROUTER_ACTIVE),
+            keyHint: body.apiKey.slice(-4),
+          };
+          stored = [
+            ...stored.filter((item) => item.provider !== provider),
+            metadata,
+          ];
 
-        return HttpResponse.json(stored[0]);
-      }),
+          return HttpResponse.json(metadata);
+        },
+      ),
     );
 
     const user = userEvent.setup();
     render(<ApiKeyPanel />);
 
-    await screen.findByText(t('credentials.none'));
+    await screen.findByText(t('credentials.geminiHint'));
+    expect(screen.getByText(t('credentials.openrouterHint'))).toBeTruthy();
+    expect(screen.getAllByText(t('credentials.none'))).toHaveLength(2);
 
-    const input = screen.getByLabelText(t('credentials.save'));
-    await user.type(input, API_KEY);
-    await user.click(screen.getByRole('button', { name: t('credentials.save') }));
+    const geminiInput = screen.getByLabelText(
+      t('credentials.geminiInputLabel'),
+    );
+    expect(geminiInput.getAttribute('placeholder')).toBe(
+      t('credentials.geminiPlaceholder'),
+    );
+    expect(
+      screen.getByPlaceholderText(t('credentials.openrouterPlaceholder')),
+    ).toBeTruthy();
+    expect(
+      screen.getByLabelText(t('credentials.openrouterInputLabel')),
+    ).toBeTruthy();
 
-    await screen.findByText(t('credentials.saved'));
-    expect(screen.getByText('••••defg')).toBeInTheDocument();
+    await user.type(geminiInput, API_KEY);
+    await user.click(
+      screen.getByRole('button', { name: t('credentials.geminiSave') }),
+    );
+
+    const saved = await screen.findByText(t('credentials.geminiSaved'));
+    expect(saved.getAttribute('role')).toBe('status');
+    expect(saved.getAttribute('aria-live')).toBe('polite');
+    expect(calls).toEqual(['PUT gemini']);
+    expect(screen.getByText('••••defg')).toBeTruthy();
+    expect(screen.getByText(t('credentials.none'))).toBeTruthy();
     expect(screen.queryByDisplayValue(API_KEY)).not.toBeInTheDocument();
+    expect(
+      screen.getByLabelText(t('credentials.openrouterInputLabel')),
+    ).toHaveValue('');
   });
 
-  it('revokes the active credential', async () => {
-    let stored: (typeof ACTIVE)[] = [ACTIVE];
+  it('rotates and revokes OpenRouter without touching Gemini', async () => {
+    let stored: StoredCredential[] = [
+      GEMINI_ACTIVE,
+      { ...OPENROUTER_ACTIVE, keyHint: 'old1' },
+    ];
+    const calls: string[] = [];
 
     server.use(
       http.get(`${API_BASE}/api/v1/ai/credentials`, () =>
         HttpResponse.json(stored),
       ),
-      http.delete(`${API_BASE}/api/v1/ai/credentials/:provider`, () => {
-        stored = [];
+      http.put(
+        `${API_BASE}/api/v1/ai/credentials/:provider`,
+        async ({ params, request }) => {
+          const provider = String(params.provider);
+          calls.push(`PUT ${provider}`);
+          const body = (await request.json()) as { apiKey: string };
+          const metadata = {
+            ...(provider === 'gemini' ? GEMINI_ACTIVE : OPENROUTER_ACTIVE),
+            keyHint: body.apiKey.slice(-4),
+          };
+          stored = [
+            ...stored.filter((item) => item.provider !== provider),
+            metadata,
+          ];
 
-        return new HttpResponse(null, { status: 204 });
-      }),
+          return HttpResponse.json(metadata);
+        },
+      ),
+      http.delete(
+        `${API_BASE}/api/v1/ai/credentials/:provider`,
+        ({ params }) => {
+          const provider = String(params.provider);
+          calls.push(`DELETE ${provider}`);
+          stored = stored.filter((item) => item.provider !== provider);
+
+          return new HttpResponse(null, { status: 204 });
+        },
+      ),
     );
 
     const user = userEvent.setup();
     render(<ApiKeyPanel />);
 
-    await screen.findByText('••••defg');
-    await user.click(screen.getByRole('button', { name: t('credentials.revoke') }));
+    await screen.findByText('••••gem0');
+    await screen.findByText('••••old1');
 
-    await screen.findByText(t('credentials.revoked'));
-    expect(screen.getByText(t('credentials.none'))).toBeInTheDocument();
+    await user.type(
+      screen.getByLabelText(t('credentials.openrouterInputLabel')),
+      'sk-or-v1-rotated-key-1234567890',
+    );
+    await user.click(
+      screen.getByRole('button', { name: t('credentials.openrouterRotate') }),
+    );
+
+    await screen.findByText(t('credentials.openrouterSaved'));
+    expect(screen.getByText('••••7890')).toBeTruthy();
+    expect(screen.getByText('••••gem0')).toBeTruthy();
+
+    await user.click(
+      screen.getByRole('button', { name: t('credentials.openrouterRevoke') }),
+    );
+
+    await screen.findByText(t('credentials.openrouterRevoked'));
+    await waitFor(() => {
+      expect(screen.getByText(t('credentials.none'))).toBeTruthy();
+    });
+    expect(screen.getByText('••••gem0')).toBeTruthy();
+    expect(calls).toEqual(['PUT openrouter', 'DELETE openrouter']);
   });
 
   it('shows a clear message when credential management is disabled', async () => {
@@ -107,7 +202,9 @@ describe('ApiKeyPanel (SPEC-020)', () => {
     render(<ApiKeyPanel />);
 
     await waitFor(() => {
-      expect(screen.getByText(t('credentials.disabled'))).toBeInTheDocument();
+      const message = screen.getByText(t('credentials.disabled'));
+      expect(message.getAttribute('role')).toBe('status');
+      expect(message.getAttribute('aria-live')).toBe('polite');
     });
   });
 });

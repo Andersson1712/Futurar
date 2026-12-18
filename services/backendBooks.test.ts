@@ -6,7 +6,14 @@ import {
   SAMPLE_DETAIL,
   SAMPLE_SUMMARY,
 } from '../test/msw/handlers';
-import { getStudentBook, listStudentBooks, saveBookDedication, clearBookDedication, setBookFavorite } from './backendBooks';
+import {
+  getStudentBook,
+  listStudentBooks,
+  requestBookNarration,
+  saveBookDedication,
+  clearBookDedication,
+  setBookFavorite,
+} from './backendBooks';
 
 vi.mock('./supabase', () => ({
   supabase: {
@@ -70,5 +77,35 @@ describe('backendBooks (SPEC-017)', () => {
     const summary = await setBookFavorite('book-1', true);
 
     expect(summary.isFavorite).toBe(true);
+  });
+
+  it('requests backend narration for one page', async () => {
+    const calls: Array<{ bookId: string; body: unknown }> = [];
+    const payload = {
+      page: 2,
+      totalPages: 3,
+      audioBase64: 'UklGRg==',
+      mimeType: 'audio/wav',
+      model: 'gemini-3.8-flash-tts',
+      voice: 'Kore',
+      language: 'es-419',
+    };
+
+    server.use(
+      http.post(
+        `${API_BASE}/api/v1/books/:id/narration`,
+        async ({ params, request }) => {
+          calls.push({
+            bookId: String(params.id),
+            body: await request.json(),
+          });
+
+          return HttpResponse.json(payload);
+        },
+      ),
+    );
+
+    await expect(requestBookNarration('book-1', 2)).resolves.toEqual(payload);
+    expect(calls).toEqual([{ bookId: 'book-1', body: { page: 2 } }]);
   });
 });

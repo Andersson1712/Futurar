@@ -49,3 +49,23 @@ export async function setBookFavorite(
     { method: 'PUT', body: JSON.stringify({ isFavorite }) },
   );
 }
+
+export interface BookNarrationPayload {
+  page: number;
+  totalPages: number;
+  audioBase64: string;
+  mimeType: string;
+  model: string;
+  voice: string;
+  language: string;
+}
+
+export async function requestBookNarration(
+  bookId: string,
+  page: number,
+): Promise<BookNarrationPayload> {
+  return apiFetch<BookNarrationPayload>(
+    `/api/v1/books/${encodeURIComponent(bookId)}/narration`,
+    { method: 'POST', body: JSON.stringify({ page }) },
+  );
+}

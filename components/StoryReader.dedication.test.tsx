@@ -25,6 +25,7 @@ vi.mock('../services/backendBooks', () => ({
   saveBookDedication: (...args: unknown[]) => saveBookDedication(...args),
   clearBookDedication: (...args: unknown[]) => clearBookDedication(...args),
   setBookFavorite: (...args: unknown[]) => setBookFavorite(...args),
+  requestBookNarration: vi.fn(),
 }));
 
 vi.mock('../services/backendContacts', () => ({
