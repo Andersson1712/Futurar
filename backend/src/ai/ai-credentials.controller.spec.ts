@@ -8,6 +8,7 @@ import { configureApp } from '../app.setup';
 import { SupabaseAuthGuard } from '../common/guards/supabase-auth.guard';
 import { AiCredentialsController } from './ai-credentials.controller';
 import { AiCredentialsService } from './ai-credentials.service';
+import { GeminiModelCatalogService } from './application/gemini-model-catalog.service';
 import { InMemoryCredentialRepository } from './secrets/in-memory-credential.repository';
 import { CryptoService } from './secrets/crypto.service';
 import { CREDENTIAL_REPOSITORY } from './secrets/credential.repository';
@@ -27,6 +28,10 @@ describe('AiCredentialsController (SPEC-020)', () => {
       controllers: [AiCredentialsController],
       providers: [
         AiCredentialsService,
+        {
+          provide: GeminiModelCatalogService,
+          useValue: { invalidateCache: jest.fn() },
+        },
         {
           provide: ConfigService,
           useValue: new ConfigService({ AI_CREDENTIALS_ENABLED: true }),

@@ -13,6 +13,7 @@ import type {
 import { CRYPTO_SERVICE } from './secrets/crypto.service';
 import type { CryptoServiceLike } from './secrets/crypto.service';
 import { CredentialMetadataDto } from './dto/credential.dto';
+import { GeminiModelCatalogService } from './application/gemini-model-catalog.service';
 
 export const API_KEY_PATTERN = /^[A-Za-z0-9_-]{20,200}$/;
 
@@ -23,6 +24,7 @@ export class AiCredentialsService {
     private readonly repository: CredentialRepository,
     @Inject(CRYPTO_SERVICE) private readonly crypto: CryptoServiceLike,
     private readonly configService: ConfigService,
+    private readonly geminiCatalog: GeminiModelCatalogService,
   ) {}
 
   async list(ownerId: string): Promise<CredentialMetadataDto[]> {
@@ -58,6 +60,10 @@ export class AiCredentialsService {
       keyHint: normalized.slice(-4),
     });
 
+    if (validProvider === 'gemini') {
+      this.geminiCatalog.invalidateCache();
+    }
+
     return toDto(metadata);
   }
 
@@ -68,6 +74,10 @@ export class AiCredentialsService {
 
     if (!revoked) {
       throw new AiErrorException(404, 'NOT_FOUND', 'Credential not found');
+    }
+
+    if (validProvider === 'gemini') {
+      this.geminiCatalog.invalidateCache();
     }
   }
 

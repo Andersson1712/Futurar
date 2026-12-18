@@ -18,9 +18,15 @@ function buildService(
   const configService = new ConfigService({
     AI_CREDENTIALS_ENABLED: options.enabled ?? true,
   });
-  const service = new AiCredentialsService(repository, crypto, configService);
+  const geminiCatalog = { invalidateCache: jest.fn() };
+  const service = new AiCredentialsService(
+    repository,
+    crypto,
+    configService,
+    geminiCatalog as never,
+  );
 
-  return { service, repository };
+  return { service, repository, geminiCatalog };
 }
 
 describe('AiCredentialsService (SPEC-020)', () => {
@@ -38,6 +44,19 @@ describe('AiCredentialsService (SPEC-020)', () => {
 
     const stored = await repository.findActive('teacher-1', 'gemini');
     expect(stored?.encrypted.ciphertext).not.toContain(API_KEY);
+  });
+
+  it('invalidates the Gemini discovery cache on save and revoke, not for OpenRouter (SPEC-036 AC-3b)', async () => {
+    const { service, geminiCatalog } = buildService();
+
+    await service.save('teacher-1', 'openrouter', `${API_KEY}OR`);
+    expect(geminiCatalog.invalidateCache).not.toHaveBeenCalled();
+
+    await service.save('teacher-1', 'gemini', API_KEY);
+    expect(geminiCatalog.invalidateCache).toHaveBeenCalledTimes(1);
+
+    await service.revoke('teacher-1', 'gemini');
+    expect(geminiCatalog.invalidateCache).toHaveBeenCalledTimes(2);
   });
 
   it('rotates keeping a single active credential', async () => {
