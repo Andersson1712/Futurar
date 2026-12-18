@@ -1,25 +1,46 @@
 import { apiFetch } from './backendApi';
 
 /**
- * SPEC-033B — curated per-teacher AI model catalog and preference.
- * The catalog is read-only (the backend allowlist is the single source of
- * truth); the preference is stored server-side and applied per generation.
+ * SPEC-036 — provider-aware AI model catalog and preference.
+ * The catalog is read-only (the backend allowlist and live Gemini discovery
+ * are the single source of truth); the preference is stored server-side and
+ * applied per generation.
  */
+export type AiProvider = 'gemini' | 'openrouter';
+
+export type ProviderAvailability =
+  | 'ready'
+  | 'missing_key'
+  | 'unreadable_key'
+  | 'flag_disabled'
+  | 'list_failed';
+
 export interface ModelCatalog {
-  text: string[];
-  image: string[];
-  defaults: { text: string; image: string };
-  /**
-   * SPEC-033B (D6) — whether OpenRouter is enabled on the backend. The
-   * frontend renders the picker as disabled when false; this flag is owned
-   * by the backend and never read from a browser env var.
-   */
-  openRouterEnabled: boolean;
+  text: Record<AiProvider, string[]>;
+  image: Record<AiProvider, string[]>;
+  tts: {
+    gemini: {
+      models: string[];
+      voices: string[];
+      languages: string[];
+    };
+  };
+  defaults: {
+    text: { provider: AiProvider; model: string };
+    image: { provider: AiProvider; model: string };
+    tts: { model: string; voice: string; language: string };
+  };
+  providers: Record<AiProvider, { availability: ProviderAvailability }>;
 }
 
 export interface ModelPreference {
+  textProvider?: AiProvider;
   textModel?: string;
+  imageProvider?: AiProvider;
   imageModel?: string;
+  ttsModel?: string;
+  ttsVoice?: string;
+  ttsLanguage?: string;
 }
 
 export async function getModelCatalog(): Promise<ModelCatalog> {

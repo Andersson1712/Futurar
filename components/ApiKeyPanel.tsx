@@ -5,6 +5,7 @@ import {
   revokeCredential,
   saveCredential,
   type CredentialMetadata,
+  type CredentialProvider,
 } from '../services/backendCredentials';
 import { MESSAGES, messageForErrorCode, t } from '../utils/messages';
 
@@ -13,19 +14,59 @@ interface StatusMessage {
   message: string;
 }
 
+const PROVIDERS: CredentialProvider[] = ['gemini', 'openrouter'];
+
+function providerCopy(provider: CredentialProvider) {
+  return provider === 'gemini'
+    ? {
+        label: t('credentials.gemini'),
+        hint: t('credentials.geminiHint'),
+        placeholder: t('credentials.geminiPlaceholder'),
+        inputLabel: t('credentials.geminiInputLabel'),
+        save: t('credentials.geminiSave'),
+        rotate: t('credentials.geminiRotate'),
+        revoke: t('credentials.geminiRevoke'),
+        saved: t('credentials.geminiSaved'),
+        revoked: t('credentials.geminiRevoked'),
+      }
+    : {
+        label: t('credentials.openrouter'),
+        hint: t('credentials.openrouterHint'),
+        placeholder: t('credentials.openrouterPlaceholder'),
+        inputLabel: t('credentials.openrouterInputLabel'),
+        save: t('credentials.openrouterSave'),
+        rotate: t('credentials.openrouterRotate'),
+        revoke: t('credentials.openrouterRevoke'),
+        saved: t('credentials.openrouterSaved'),
+        revoked: t('credentials.openrouterRevoked'),
+      };
+}
+
 const ApiKeyPanel: React.FC = () => {
   const [credentials, setCredentials] = useState<CredentialMetadata[]>([]);
-  const [apiKey, setApiKey] = useState('');
+  const [apiKeys, setApiKeys] = useState<Record<CredentialProvider, string>>({
+    gemini: '',
+    openrouter: '',
+  });
   const [isLoading, setIsLoading] = useState(true);
-  const [isSaving, setIsSaving] = useState(false);
-  const [status, setStatus] = useState<StatusMessage | null>(null);
+  const [saving, setSaving] = useState<Record<CredentialProvider, boolean>>({
+    gemini: false,
+    openrouter: false,
+  });
+  const [statuses, setStatuses] = useState<
+    Record<CredentialProvider, StatusMessage | null>
+  >({
+    gemini: null,
+    openrouter: null,
+  });
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
       setCredentials(await listCredentials());
-      setStatus(null);
+      setLoadError(null);
     } catch (error) {
-      setStatus({ type: 'error', message: describeError(error) });
+      setLoadError(describeError(error));
     } finally {
       setIsLoading(false);
     }
@@ -35,112 +76,185 @@ const ApiKeyPanel: React.FC = () => {
     void refresh();
   }, [refresh]);
 
-  const active = credentials.find((item) => item.status === 'active');
+  const activeCredential = (provider: CredentialProvider) =>
+    credentials.find(
+      (item) => item.provider === provider && item.status === 'active',
+    );
 
-  const handleSubmit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (isSaving || apiKey.trim().length < 20) return;
-
-    setIsSaving(true);
-
-    try {
-      await saveCredential('gemini', apiKey.trim());
-      setApiKey('');
-      await refresh();
-      setStatus({ type: 'success', message: t('credentials.saved') });
-    } catch (error) {
-      setStatus({ type: 'error', message: describeError(error) });
-    } finally {
-      setIsSaving(false);
-    }
+  const setProviderStatus = (
+    provider: CredentialProvider,
+    status: StatusMessage,
+  ) => {
+    setStatuses((previous) => ({ ...previous, [provider]: status }));
   };
 
-  const handleRevoke = async () => {
-    setIsSaving(true);
+  const handleSubmit =
+    (provider: CredentialProvider) => async (event: React.FormEvent) => {
+      event.preventDefault();
+      const key = apiKeys[provider].trim();
+      if (saving[provider] || key.length < 20) return;
+
+      const copy = providerCopy(provider);
+      setSaving((previous) => ({ ...previous, [provider]: true }));
+      setStatuses((previous) => ({ ...previous, [provider]: null }));
+
+      try {
+        await saveCredential(provider, key);
+        setApiKeys((previous) => ({ ...previous, [provider]: '' }));
+        await refresh();
+        setProviderStatus(provider, { type: 'success', message: copy.saved });
+      } catch (error) {
+        setProviderStatus(provider, {
+          type: 'error',
+          message: describeError(error),
+        });
+      } finally {
+        setSaving((previous) => ({ ...previous, [provider]: false }));
+      }
+    };
+
+  const handleRevoke = async (provider: CredentialProvider) => {
+    if (saving[provider]) return;
+
+    const copy = providerCopy(provider);
+    setSaving((previous) => ({ ...previous, [provider]: true }));
+    setStatuses((previous) => ({ ...previous, [provider]: null }));
 
     try {
-      await revokeCredential('gemini');
+      await revokeCredential(provider);
       await refresh();
-      setStatus({ type: 'success', message: t('credentials.revoked') });
+      setProviderStatus(provider, { type: 'success', message: copy.revoked });
     } catch (error) {
-      setStatus({ type: 'error', message: describeError(error) });
+      setProviderStatus(provider, {
+        type: 'error',
+        message: describeError(error),
+      });
     } finally {
-      setIsSaving(false);
+      setSaving((previous) => ({ ...previous, [provider]: false }));
     }
   };
 
   return (
-    <section
-      aria-label={t('credentials.title')}
-      className="max-w-2xl space-y-6"
-    >
+    <section aria-label={t('credentials.title')} className="max-w-2xl space-y-6">
       <div className="p-5 bg-surface-dark rounded-2xl border border-border-accent">
         <h2 className="text-lg font-bold mb-2 flex items-center gap-2">
           <span className="material-symbols-outlined text-primary">key</span>
           {t('credentials.title')}
         </h2>
         <p className="text-sm text-gray-400">{t('credentials.hint')}</p>
-
-        {isLoading ? (
-          <p className="mt-4 text-gray-400">{t('credentials.loading')}</p>
-        ) : active ? (
-          <dl className="mt-4 grid grid-cols-2 gap-2 text-sm">
-            <dt className="text-gray-400">{t('credentials.status')}</dt>
-            <dd className="font-bold text-green-400">{t('credentials.active')}</dd>
-            <dt className="text-gray-400">{t('credentials.hintLabel')}</dt>
-            <dd className="font-mono">••••{active.keyHint}</dd>
-            <dt className="text-gray-400">{t('credentials.updated')}</dt>
-            <dd>{new Date(active.updatedAt).toLocaleString('es-AR')}</dd>
-          </dl>
-        ) : (
-          <p className="mt-4 text-gray-400">{t('credentials.none')}</p>
-        )}
       </div>
 
-      <form
-        onSubmit={handleSubmit}
-        className="p-5 bg-surface-dark rounded-2xl border border-border-accent space-y-4"
-      >
-        <label className="block font-bold" htmlFor="api-key-input">
-          {active ? t('credentials.rotate') : t('credentials.save')}
-        </label>
-        <input
-          id="api-key-input"
-          type="password"
-          autoComplete="off"
-          value={apiKey}
-          onChange={(event) => setApiKey(event.target.value)}
-          placeholder={t('credentials.placeholder')}
-          className="w-full min-h-11 bg-background-dark border border-border-accent rounded-xl px-4 py-3 text-white focus:border-primary focus:outline-none"
-        />
-        <div className="flex flex-wrap gap-3">
-          <button
-            type="submit"
-            disabled={isSaving || apiKey.trim().length < 20}
-            className="min-h-11 px-6 bg-primary hover:bg-primary/80 disabled:opacity-50 rounded-xl font-bold transition-colors"
-          >
-            {active ? t('credentials.rotate') : t('credentials.save')}
-          </button>
-          {active && (
-            <button
-              type="button"
-              onClick={handleRevoke}
-              disabled={isSaving}
-              className="min-h-11 px-6 bg-red-500/20 hover:bg-red-500/30 text-red-300 disabled:opacity-50 rounded-xl font-bold transition-colors"
+      {isLoading ? (
+        <p className="text-gray-400">{t('credentials.loading')}</p>
+      ) : (
+        <>
+          {loadError && (
+            <p
+              role="status"
+              aria-live="polite"
+              className="font-medium text-red-400"
             >
-              {t('credentials.revoke')}
-            </button>
+              {loadError}
+            </p>
           )}
-        </div>
-      </form>
 
-      {status && (
-        <p
-          role="status"
-          className={`font-medium ${status.type === 'success' ? 'text-green-400' : 'text-red-400'}`}
-        >
-          {status.message}
-        </p>
+          {PROVIDERS.map((provider) => {
+            const copy = providerCopy(provider);
+            const active = activeCredential(provider);
+            const providerStatus = statuses[provider];
+            const isSaving = saving[provider];
+            const inputId = `api-key-input-${provider}`;
+
+            return (
+              <section
+                key={provider}
+                aria-label={copy.label}
+                className="p-5 bg-surface-dark rounded-2xl border border-border-accent space-y-4"
+              >
+                <div>
+                  <h3 className="text-lg font-bold flex items-center gap-2">
+                    <span className="material-symbols-outlined text-primary">
+                      {provider === 'gemini' ? 'auto_awesome' : 'hub'}
+                    </span>
+                    {copy.label}
+                  </h3>
+                  <p className="mt-1 text-sm text-gray-400">{copy.hint}</p>
+                </div>
+
+                {active ? (
+                  <dl className="grid grid-cols-2 gap-2 text-sm">
+                    <dt className="text-gray-400">{t('credentials.status')}</dt>
+                    <dd className="font-bold text-green-400">
+                      {t('credentials.active')}
+                    </dd>
+                    <dt className="text-gray-400">
+                      {t('credentials.hintLabel')}
+                    </dt>
+                    <dd className="font-mono">••••{active.keyHint}</dd>
+                    <dt className="text-gray-400">
+                      {t('credentials.updated')}
+                    </dt>
+                    <dd>
+                      {new Date(active.updatedAt).toLocaleString('es-AR')}
+                    </dd>
+                  </dl>
+                ) : (
+                  <p className="text-gray-400">{t('credentials.none')}</p>
+                )}
+
+                <form onSubmit={handleSubmit(provider)} className="space-y-4">
+                  <label className="block font-bold" htmlFor={inputId}>
+                    {copy.inputLabel}
+                  </label>
+                  <input
+                    id={inputId}
+                    type="password"
+                    autoComplete="off"
+                    value={apiKeys[provider]}
+                    onChange={(event) =>
+                      setApiKeys((previous) => ({
+                        ...previous,
+                        [provider]: event.target.value,
+                      }))
+                    }
+                    placeholder={copy.placeholder}
+                    disabled={isSaving}
+                    className="w-full min-h-11 bg-background-dark border border-border-accent rounded-xl px-4 py-3 text-white focus:border-primary focus:outline-none disabled:opacity-50"
+                  />
+                  <div className="flex flex-wrap gap-3">
+                    <button
+                      type="submit"
+                      disabled={isSaving || apiKeys[provider].trim().length < 20}
+                      className="min-h-11 min-w-11 px-6 bg-primary hover:bg-primary/80 disabled:opacity-50 rounded-xl font-bold transition-colors"
+                    >
+                      {active ? copy.rotate : copy.save}
+                    </button>
+                    {active && (
+                      <button
+                        type="button"
+                        onClick={() => void handleRevoke(provider)}
+                        disabled={isSaving}
+                        className="min-h-11 min-w-11 px-6 bg-red-500/20 hover:bg-red-500/30 text-red-300 disabled:opacity-50 rounded-xl font-bold transition-colors"
+                      >
+                        {copy.revoke}
+                      </button>
+                    )}
+                  </div>
+                </form>
+
+                {providerStatus && (
+                  <p
+                    role="status"
+                    aria-live="polite"
+                    className={`font-medium ${providerStatus.type === 'success' ? 'text-green-400' : 'text-red-400'}`}
+                  >
+                    {providerStatus.message}
+                  </p>
+                )}
+              </section>
+            );
+          })}
+        </>
       )}
     </section>
   );

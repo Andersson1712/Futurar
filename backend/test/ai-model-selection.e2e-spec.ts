@@ -95,10 +95,31 @@ describe('AI model selection E2E (SPEC-033B, mocked HTTP)', () => {
       .expect(200);
 
     expect(response.body).toEqual({
-      text: [TEXT_MODEL],
-      image: [IMAGE_MODEL, 'openai/gpt-image-2', IMAGE_ALT],
-      defaults: { text: TEXT_MODEL, image: IMAGE_MODEL },
-      openRouterEnabled: true,
+      text: { gemini: ['gemini-3.8-flash'], openrouter: [TEXT_MODEL] },
+      image: {
+        gemini: ['gemini-3.1-flash-image'],
+        openrouter: [IMAGE_MODEL, 'openai/gpt-image-2', IMAGE_ALT],
+      },
+      tts: {
+        gemini: {
+          models: ['gemini-3.8-flash-tts'],
+          voices: ['Kore'],
+          languages: ['es-419'],
+        },
+      },
+      defaults: {
+        text: { provider: 'openrouter', model: TEXT_MODEL },
+        image: { provider: 'openrouter', model: IMAGE_MODEL },
+        tts: {
+          model: 'gemini-3.8-flash-tts',
+          voice: 'Kore',
+          language: 'es-419',
+        },
+      },
+      providers: {
+        gemini: { availability: 'ready' },
+        openrouter: { availability: 'ready' },
+      },
     });
   });
 
@@ -109,8 +130,13 @@ describe('AI model selection E2E (SPEC-033B, mocked HTTP)', () => {
       .expect(200);
 
     expect(response.body).toEqual({
+      textProvider: 'openrouter',
       textModel: TEXT_MODEL,
+      imageProvider: 'openrouter',
       imageModel: IMAGE_MODEL,
+      ttsModel: 'gemini-3.8-flash-tts',
+      ttsVoice: 'Kore',
+      ttsLanguage: 'es-419',
     });
   });
 
@@ -122,8 +148,13 @@ describe('AI model selection E2E (SPEC-033B, mocked HTTP)', () => {
       .expect(200);
 
     expect(saved.body).toEqual({
+      textProvider: 'openrouter',
       textModel: TEXT_MODEL,
+      imageProvider: 'openrouter',
       imageModel: IMAGE_ALT,
+      ttsModel: 'gemini-3.8-flash-tts',
+      ttsVoice: 'Kore',
+      ttsLanguage: 'es-419',
     });
 
     const read = await request(app.getHttpServer())
@@ -131,7 +162,15 @@ describe('AI model selection E2E (SPEC-033B, mocked HTTP)', () => {
       .set('Authorization', AUTH_HEADER)
       .expect(200);
 
-    expect(read.body).toEqual({ textModel: TEXT_MODEL, imageModel: IMAGE_ALT });
+    expect(read.body).toEqual({
+      textProvider: 'openrouter',
+      textModel: TEXT_MODEL,
+      imageProvider: 'openrouter',
+      imageModel: IMAGE_ALT,
+      ttsModel: 'gemini-3.8-flash-tts',
+      ttsVoice: 'Kore',
+      ttsLanguage: 'es-419',
+    });
   });
 
   it('033B-4 rejects an unknown slug with 422 INVALID_MODEL and persists nothing', async () => {
@@ -148,7 +187,37 @@ describe('AI model selection E2E (SPEC-033B, mocked HTTP)', () => {
       .set('Authorization', AUTH_HEADER)
       .expect(200);
 
-    expect(read.body).toEqual({ textModel: TEXT_MODEL, imageModel: IMAGE_ALT });
+    expect(read.body).toEqual({
+      textProvider: 'openrouter',
+      textModel: TEXT_MODEL,
+      imageProvider: 'openrouter',
+      imageModel: IMAGE_ALT,
+      ttsModel: 'gemini-3.8-flash-tts',
+      ttsVoice: 'Kore',
+      ttsLanguage: 'es-419',
+    });
+  });
+
+  it('036-AC4 rejects an unknown provider with 422 INVALID_PROVIDER and keeps the row', async () => {
+    const before = await request(app.getHttpServer())
+      .get('/api/v1/ai/model-preferences')
+      .set('Authorization', AUTH_HEADER)
+      .expect(200);
+
+    const response = await request(app.getHttpServer())
+      .put('/api/v1/ai/model-preferences')
+      .set('Authorization', AUTH_HEADER)
+      .send({ textProvider: 'openai' })
+      .expect(422);
+
+    expect(response.body).toMatchObject({ code: 'INVALID_PROVIDER' });
+
+    const after = await request(app.getHttpServer())
+      .get('/api/v1/ai/model-preferences')
+      .set('Authorization', AUTH_HEADER)
+      .expect(200);
+
+    expect(after.body).toEqual(before.body);
   });
 
   it('033B-4 applies the selected image model to the next generation', async () => {
@@ -188,12 +257,27 @@ describe('AI model catalog with OpenRouter disabled E2E (SPEC-033B D6)', () => {
     await closeAiE2ETestApp(app);
   });
 
-  it('033B-D6 reports openRouterEnabled false and stays a 200 catalog read', async () => {
+  it('033B-D6 reports OpenRouter as flag_disabled and keeps the catalog a 200 read', async () => {
     const response = await request(app.getHttpServer())
       .get('/api/v1/ai/models')
       .set('Authorization', AUTH_HEADER)
       .expect(200);
 
-    expect(response.body).toMatchObject({ openRouterEnabled: false });
+    expect(response.body).toMatchObject({
+      providers: { openrouter: { availability: 'flag_disabled' } },
+      defaults: {
+        text: { provider: 'gemini', model: 'gemini-3.8-flash' },
+      },
+    });
+  });
+
+  it('036-D9 rejects narrating an unknown book with 404 BOOK_NOT_FOUND', async () => {
+    const response = await request(app.getHttpServer())
+      .post('/api/v1/books/missing-book/narration')
+      .set('Authorization', AUTH_HEADER)
+      .send({ page: 1 })
+      .expect(404);
+
+    expect(response.body).toMatchObject({ code: 'BOOK_NOT_FOUND' });
   });
 });

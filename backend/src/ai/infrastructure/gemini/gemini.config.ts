@@ -8,6 +8,11 @@ export const GEMINI_DEFAULTS = {
   ttsLanguage: 'es-419',
 } as const;
 
+// SPEC-036 D5: Gemini does not list TTS voices/languages in models.list();
+// these stay documented constants (Gemini speech-generation docs).
+export const GEMINI_TTS_VOICES = ['Kore'] as const;
+export const GEMINI_TTS_LANGUAGES = ['es-419'] as const;
+
 export function resolveGeminiConfigValue(
   configService: ConfigService,
   key: string,

@@ -33,11 +33,13 @@ export class GeminiTextAdapter implements TextGeneratorPort {
     request: TextGenerationRequest,
   ): Promise<TextGenerationResult> {
     const client = await this.clientProvider.getClient(request.tenantId);
-    const model = resolveGeminiConfigValue(
-      this.configService,
-      'AI_MODEL_TEXT',
-      GEMINI_DEFAULTS.textModel,
-    );
+    const model =
+      request.model?.trim() ||
+      resolveGeminiConfigValue(
+        this.configService,
+        'AI_MODEL_TEXT',
+        GEMINI_DEFAULTS.textModel,
+      );
 
     try {
       const response = await client.models.generateContent({

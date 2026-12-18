@@ -21,11 +21,13 @@ export class GeminiImageAdapter implements ImageGeneratorPort {
     request: ImageGenerationRequest,
   ): Promise<ImageGenerationResult> {
     const client = await this.clientProvider.getClient(request.tenantId);
-    const model = resolveGeminiConfigValue(
-      this.configService,
-      'AI_MODEL_IMAGE',
-      GEMINI_DEFAULTS.imageModel,
-    );
+    const model =
+      request.model?.trim() ||
+      resolveGeminiConfigValue(
+        this.configService,
+        'AI_MODEL_IMAGE',
+        GEMINI_DEFAULTS.imageModel,
+      );
 
     try {
       const response = await client.models.generateContent({

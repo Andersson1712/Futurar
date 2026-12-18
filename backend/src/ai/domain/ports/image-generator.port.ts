@@ -9,6 +9,8 @@ export interface ImageGenerationRequest {
   tenantId?: string;
   // SPEC-033B: owning vertical; adapters default to 'book' when absent.
   vertical?: GenerationVertical;
+  // SPEC-036 D7: model resolved per teacher; adapters fall back to env.
+  model?: string;
 }
 
 export interface ImageGenerationUsage {

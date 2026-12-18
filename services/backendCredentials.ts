@@ -1,5 +1,7 @@
 import { apiFetch } from './backendApi';
 
+export type CredentialProvider = 'gemini' | 'openrouter';
+
 export interface CredentialMetadata {
   provider: string;
   keyHint: string;
@@ -14,7 +16,7 @@ export async function listCredentials(): Promise<CredentialMetadata[]> {
 }
 
 export async function saveCredential(
-  provider: string,
+  provider: CredentialProvider,
   apiKey: string,
 ): Promise<CredentialMetadata> {
   return apiFetch<CredentialMetadata>(
@@ -26,7 +28,9 @@ export async function saveCredential(
   );
 }
 
-export async function revokeCredential(provider: string): Promise<void> {
+export async function revokeCredential(
+  provider: CredentialProvider,
+): Promise<void> {
   return apiFetch<void>(
     `/api/v1/ai/credentials/${encodeURIComponent(provider)}`,
     { method: 'DELETE' },

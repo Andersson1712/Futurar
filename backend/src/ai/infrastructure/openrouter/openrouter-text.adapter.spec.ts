@@ -16,6 +16,14 @@ function buildModelSelection(
     new InMemoryTeacherAiSettingsRepository(),
     configService,
     fakePinoLogger(),
+    { get: jest.fn().mockResolvedValue('gemini-test-key') },
+    {
+      discover: jest
+        .fn()
+        .mockResolvedValue({ text: [], image: [], tts: [], failed: true }),
+      getCachedModels: jest.fn().mockResolvedValue(undefined),
+      invalidateCache: jest.fn(),
+    } as never,
   );
 }
 
@@ -27,6 +35,7 @@ function buildAdapter(
     get: jest.fn().mockResolvedValue('or-test-key'),
   } as unknown as OpenRouterSecretProvider;
   const configService = new ConfigService({
+    OPENROUTER_ENABLED: 'true',
     OPENROUTER_BOOK_TEXT_MODEL: 'google/gemini-3.8-flash',
     ...config,
   });
@@ -118,7 +127,7 @@ describe('OpenRouterTextAdapter (SPEC-033)', () => {
     const fetchMock = jest
       .fn()
       .mockResolvedValue(jsonResponse(chatBody('ok', 0)));
-    const configService = new ConfigService({});
+    const configService = new ConfigService({ OPENROUTER_ENABLED: 'true' });
     const secrets = {
       get: jest.fn().mockResolvedValue('or-test-key'),
     } as unknown as OpenRouterSecretProvider;
@@ -148,7 +157,7 @@ describe('OpenRouterTextAdapter (SPEC-033)', () => {
     const secrets = {
       get: jest.fn().mockResolvedValue('or-test-key'),
     } as unknown as OpenRouterSecretProvider;
-    const configService = new ConfigService({});
+    const configService = new ConfigService({ OPENROUTER_ENABLED: 'true' });
     const adapter = new OpenRouterTextAdapter(
       new OpenRouterClient(configService, secrets),
       buildModelSelection(configService),
@@ -185,7 +194,7 @@ describe('OpenRouterTextAdapter (SPEC-033)', () => {
     const secrets = {
       get: jest.fn().mockResolvedValue(apiKey),
     } as unknown as OpenRouterSecretProvider;
-    const configService = new ConfigService({});
+    const configService = new ConfigService({ OPENROUTER_ENABLED: 'true' });
     const client = new OpenRouterClient(configService, secrets);
     const adapter = new OpenRouterTextAdapter(
       client,
@@ -217,7 +226,7 @@ describe('OpenRouterTextAdapter (SPEC-033)', () => {
     const secrets = {
       get: jest.fn().mockResolvedValue(null),
     } as unknown as OpenRouterSecretProvider;
-    const configService = new ConfigService({});
+    const configService = new ConfigService({ OPENROUTER_ENABLED: 'true' });
     const adapter = new OpenRouterTextAdapter(
       new OpenRouterClient(configService, secrets),
       buildModelSelection(configService),

@@ -12,6 +12,7 @@
  */
 import { ExecutionContext, INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
 import { ThrottlerStorage } from '@nestjs/throttler';
 import type { App } from 'supertest/types';
 import {
@@ -20,7 +21,10 @@ import {
   TTS_GENERATOR,
 } from '../src/ai/tokens';
 import { AppModule } from '../src/app.module';
+import { GeminiModelCatalogService } from '../src/ai/application/gemini-model-catalog.service';
+import { GEMINI_DEFAULTS } from '../src/ai/infrastructure/gemini/gemini.config';
 import { configureApp } from '../src/app.setup';
+import { validateEnv } from '../src/config/env.validation';
 import { BOOK_STORAGE } from '../src/books/book-storage.port';
 import { AiErrorException } from '../src/common/errors/ai-error.exception';
 import { SupabaseAuthGuard } from '../src/common/guards/supabase-auth.guard';
@@ -179,11 +183,17 @@ export async function createAiE2ETestApp(
     .fn()
     .mockRejectedValue(new Error('images disabled'));
   const storedFiles = new Map<string, Buffer>();
+  // ConfigModule snapshots env at import time; build the ConfigService from
+  // the env this test-app just applied so per-suite flags win over .env.
+  const validatedEnv = validateEnv({ ...process.env });
+  const configService = new ConfigService(validatedEnv);
   const testingModule = Test.createTestingModule({
     imports: [AppModule],
   })
     .overrideProvider(SupabaseService)
-    .useValue({ getClient: () => null });
+    .useValue({ getClient: () => null })
+    .overrideProvider(ConfigService)
+    .useValue(configService);
 
   // SPEC-033: with openRouterEnabled the ai.module factory wires the real
   // OpenRouter adapters (HTTP mocked per-test via global fetch); the
@@ -217,8 +227,29 @@ export async function createAiE2ETestApp(
         return Promise.resolve(data);
       },
     })
+    .overrideProvider(GeminiModelCatalogService)
+    .useValue({
+      discover: jest.fn().mockResolvedValue({
+        text: [GEMINI_DEFAULTS.textModel],
+        image: [GEMINI_DEFAULTS.imageModel],
+        tts: [GEMINI_DEFAULTS.ttsModel],
+        failed: false,
+      }),
+      getCachedModels: jest.fn().mockResolvedValue({
+        text: [GEMINI_DEFAULTS.textModel],
+        image: [GEMINI_DEFAULTS.imageModel],
+        tts: [GEMINI_DEFAULTS.ttsModel],
+      }),
+      invalidateCache: jest.fn(),
+    })
     .overrideProvider(TTS_GENERATOR)
-    .useValue({})
+    .useValue({
+      synthesize: jest.fn().mockResolvedValue({
+        audio: Buffer.from([1, 2, 3, 4]),
+        mimeType: 'audio/L16; rate=24000',
+        model: GEMINI_DEFAULTS.ttsModel,
+      }),
+    })
     .overrideProvider(REDIS_CLIENT)
     .useValue(null)
     .overrideGuard(SupabaseAuthGuard)

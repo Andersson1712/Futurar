@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   clearBookDedication,
+  requestBookNarration,
   saveBookDedication,
   setBookFavorite,
+  type BookNarrationPayload,
 } from '../services/backendBooks';
 import { formatDedication } from '../services/bookMappers';
 import {
@@ -94,6 +96,17 @@ const getExcerpt = (content: string) => {
     return clean.substring(0, 150) + '...';
 };
 
+const base64ToBlob = (audioBase64: string, mimeType: string): Blob => {
+    const binary = atob(audioBase64);
+    const bytes = new Uint8Array(binary.length);
+
+    for (let index = 0; index < binary.length; index += 1) {
+        bytes[index] = binary.charCodeAt(index);
+    }
+
+    return new Blob([bytes], { type: mimeType });
+};
+
 const StoryReader: React.FC<StoryReaderProps> = ({
     title,
     content,
@@ -123,10 +136,15 @@ const StoryReader: React.FC<StoryReaderProps> = ({
     const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
     const [saveMessage, setSaveMessage] = useState<string | null>(null);
     const [isSpeaking, setIsSpeaking] = useState(false);
+    const [narrationStatus, setNarrationStatus] = useState<string | null>(null);
     const hasSelectedRef = useRef(false);
     const [pdfProgress, setPdfProgress] = useState<string>('');
     const previewRef = useRef<HTMLDivElement>(null);
     const scrollSaveTimeoutRef = useRef<number | null>(null);
+    const audioRef = useRef<HTMLAudioElement | null>(null);
+    const audioCancelRef = useRef<(() => void) | null>(null);
+    const narrationTokenRef = useRef(0);
+    const blobUrlRef = useRef<string | null>(null);
 
     // Dedication + favorite (SPEC-022)
     const [showDedicationModal, setShowDedicationModal] = useState(false);
@@ -152,6 +170,151 @@ const StoryReader: React.FC<StoryReaderProps> = ({
         setSaveMessage(message);
         setTimeout(() => setSaveMessage(null), 3000);
     }, []);
+
+    const stopNarration = useCallback(() => {
+        narrationTokenRef.current += 1;
+
+        const audio = audioRef.current;
+
+        if (audio) {
+            audio.onended = null;
+            audio.onerror = null;
+            audio.pause();
+            audio.src = '';
+            audioRef.current = null;
+        }
+
+        const cancel = audioCancelRef.current;
+
+        if (cancel) {
+            audioCancelRef.current = null;
+            cancel();
+        }
+
+        if (blobUrlRef.current) {
+            URL.revokeObjectURL(blobUrlRef.current);
+            blobUrlRef.current = null;
+        }
+
+        setIsSpeaking(false);
+    }, []);
+
+    const playAudioPayload = useCallback(
+        (payload: BookNarrationPayload): Promise<void> =>
+            new Promise<void>((resolve, reject) => {
+                const blob = base64ToBlob(
+                    payload.audioBase64,
+                    payload.mimeType,
+                );
+                const url = URL.createObjectURL(blob);
+                blobUrlRef.current = url;
+                const audio = new Audio(url);
+                audioRef.current = audio;
+                let settled = false;
+
+                const cleanup = () => {
+                    audio.onended = null;
+                    audio.onerror = null;
+
+                    if (blobUrlRef.current === url) {
+                        URL.revokeObjectURL(url);
+                        blobUrlRef.current = null;
+                    }
+
+                    if (audioRef.current === audio) {
+                        audioRef.current = null;
+                    }
+
+                    if (audioCancelRef.current === cancel) {
+                        audioCancelRef.current = null;
+                    }
+                };
+
+                const finish = (error?: unknown) => {
+                    if (settled) return;
+                    settled = true;
+                    cleanup();
+
+                    if (error) {
+                        reject(error);
+                    } else {
+                        resolve();
+                    }
+                };
+
+                function cancel() {
+                    if (settled) return;
+                    settled = true;
+                    cleanup();
+                    resolve();
+                }
+
+                audioCancelRef.current = cancel;
+                audio.onended = () => finish();
+                audio.onerror = () => finish(new Error('Audio playback failed'));
+                void audio
+                    .play()
+                    .catch((error: unknown) => finish(error));
+            }),
+        [],
+    );
+
+    const playBackendNarration = useCallback(async () => {
+        if (!bookId) {
+            onRead(content);
+            return;
+        }
+
+        stopNarration();
+        stopSpeaking();
+        setNarrationStatus(null);
+        const token = narrationTokenRef.current;
+
+        try {
+            let payload = await requestBookNarration(bookId, 1);
+
+            if (token !== narrationTokenRef.current) return;
+            if (payload.totalPages < 1) {
+                throw new Error('Invalid narration pagination');
+            }
+
+            setIsSpeaking(true);
+            let page = 1;
+
+            for (;;) {
+                await playAudioPayload(payload);
+
+                if (token !== narrationTokenRef.current) return;
+                if (page >= payload.totalPages) break;
+
+                page += 1;
+                payload = await requestBookNarration(bookId, page);
+
+                if (token !== narrationTokenRef.current) return;
+            }
+
+            setIsSpeaking(false);
+        } catch (error) {
+            if (token !== narrationTokenRef.current) return;
+
+            setIsSpeaking(false);
+            setNarrationStatus(t('reader.narrationError'));
+            onRead(content);
+        }
+    }, [bookId, content, onRead, playAudioPayload, stopNarration]);
+
+    const handleClose = useCallback(() => {
+        stopNarration();
+        stopSpeaking();
+        onClose();
+    }, [onClose, stopNarration]);
+
+    useEffect(() => {
+        return () => {
+            stopNarration();
+            stopSpeaking();
+        };
+    }, [stopNarration]);
 
     // Restore the preview scroll position (SPEC-014)
     useEffect(() => {
@@ -359,10 +522,16 @@ const StoryReader: React.FC<StoryReaderProps> = ({
 
         // Sonido de selección
         playSelectionSound();
+        stopNarration();
+        stopSpeaking();
 
         switch (optionId) {
             case 'read':
-                onRead(content);
+                if (bookId) {
+                    void playBackendNarration();
+                } else {
+                    onRead(content);
+                }
                 break;
             case 'save':
                 handleSaveStory();
@@ -380,14 +549,14 @@ const StoryReader: React.FC<StoryReaderProps> = ({
                 onCreateAnother?.();
                 break;
             case 'home':
-                onClose();
+                handleClose();
                 break;
         }
 
         setTimeout(() => {
             hasSelectedRef.current = false;
         }, 1000);
-    }, [content, onRead, onCreateAnother, onClose, handleSaveStory, generatePDF, openDedication, handleToggleFavorite]);
+    }, [bookId, content, onRead, onCreateAnother, handleClose, handleSaveStory, generatePDF, openDedication, handleToggleFavorite, playBackendNarration, stopNarration]);
 
     // Manejar teclas
     useEffect(() => {
@@ -413,7 +582,7 @@ const StoryReader: React.FC<StoryReaderProps> = ({
             <div className="flex items-center justify-between px-4 md:px-6 py-3 bg-black/30 border-b border-white/10">
                 <div className="flex items-center gap-3">
                     <button
-                        onClick={onClose}
+                        onClick={handleClose}
                         className="p-2 min-w-11 min-h-11 hover:bg-white/10 rounded-full transition-colors"
                     >
                         <span className="material-symbols-outlined text-xl">arrow_back</span>
@@ -436,6 +605,18 @@ const StoryReader: React.FC<StoryReaderProps> = ({
                     </div>
                 )}
             </div>
+
+            {narrationStatus && (
+                <div className="px-4 md:px-6 py-2 bg-red-500/20 border-b border-red-500/30">
+                    <p
+                        role="status"
+                        aria-live="polite"
+                        className="text-sm text-red-200 font-medium"
+                    >
+                        {narrationStatus}
+                    </p>
+                </div>
+            )}
 
             {/* Save Message Toast */}
             {saveMessage && (

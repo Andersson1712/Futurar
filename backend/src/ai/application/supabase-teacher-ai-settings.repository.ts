@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { AiErrorException } from '../../common/errors/ai-error.exception';
 import type { SupabaseService } from '../../supabase/supabase.service';
 import type {
+  AiProviderId,
   TeacherAiSettings,
   TeacherAiSettingsPreferences,
   TeacherAiSettingsRepository,
@@ -11,8 +12,13 @@ export const TEACHER_AI_SETTINGS_TABLE = 'teacher_ai_settings';
 
 interface TeacherAiSettingsRow {
   owner_id: string;
+  text_provider: string | null;
+  image_provider: string | null;
   text_model: string | null;
   image_model: string | null;
+  tts_model: string | null;
+  tts_voice: string | null;
+  tts_language: string | null;
   updated_at: string | null;
 }
 
@@ -22,7 +28,7 @@ interface RowResponse<T> {
 }
 
 /**
- * SPEC-033B — Supabase adapter for the per-teacher model preference.
+ * SPEC-033B / SPEC-036 — Supabase adapter for the per-teacher AI preferences.
  * The backend uses the service-role key and bypasses RLS (no policies).
  * Mirrors the Supabase credential/profile repository conventions.
  */
@@ -54,11 +60,26 @@ export class SupabaseTeacherAiSettingsRepository implements TeacherAiSettingsRep
 
     // Omitted columns are not sent, so a Supabase upsert keeps the stored
     // value on conflict (single-row, last-write-wins per provided field).
+    if (preferences.textProvider !== undefined) {
+      values.text_provider = preferences.textProvider;
+    }
+    if (preferences.imageProvider !== undefined) {
+      values.image_provider = preferences.imageProvider;
+    }
     if (preferences.textModel !== undefined) {
       values.text_model = preferences.textModel;
     }
     if (preferences.imageModel !== undefined) {
       values.image_model = preferences.imageModel;
+    }
+    if (preferences.ttsModel !== undefined) {
+      values.tts_model = preferences.ttsModel;
+    }
+    if (preferences.ttsVoice !== undefined) {
+      values.tts_voice = preferences.ttsVoice;
+    }
+    if (preferences.ttsLanguage !== undefined) {
+      values.tts_language = preferences.ttsLanguage;
     }
 
     const response = (await client
@@ -93,11 +114,20 @@ export class SupabaseTeacherAiSettingsRepository implements TeacherAiSettingsRep
   }
 }
 
+function provider(value: string | null): AiProviderId | undefined {
+  return value === 'gemini' || value === 'openrouter' ? value : undefined;
+}
+
 function mapRow(row: TeacherAiSettingsRow): TeacherAiSettings {
   return {
     ownerId: row.owner_id,
+    textProvider: provider(row.text_provider),
+    imageProvider: provider(row.image_provider),
     textModel: row.text_model ?? undefined,
     imageModel: row.image_model ?? undefined,
+    ttsModel: row.tts_model ?? undefined,
+    ttsVoice: row.tts_voice ?? undefined,
+    ttsLanguage: row.tts_language ?? undefined,
     updatedAt: new Date(row.updated_at ?? Date.now()),
   };
 }

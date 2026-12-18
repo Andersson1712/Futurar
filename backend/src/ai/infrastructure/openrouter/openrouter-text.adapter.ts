@@ -43,10 +43,12 @@ export class OpenRouterTextAdapter implements TextGeneratorPort {
   ): Promise<TextGenerationResult> {
     // SPEC-033B: resolve per teacher (owner = request tenantId) and per
     // vertical instead of hardcoding `.book`; defaults to 'book' when absent.
-    const model = await this.modelSelection.resolveText(
-      request.tenantId,
-      request.vertical ?? 'book',
-    );
+    const model =
+      request.model?.trim() ||
+      (await this.modelSelection.resolveText(
+        request.tenantId,
+        request.vertical ?? 'book',
+      ));
 
     try {
       const response = await this.client.post<OpenRouterChatResponse>(

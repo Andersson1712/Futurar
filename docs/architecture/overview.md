@@ -41,6 +41,14 @@ Supabase Auth  ─────────────────────�
   `TtsProvider`); `src/ai/infrastructure/gemini` y
   `src/ai/infrastructure/openrouter` implementan los adaptadores (OpenRouter detrás
   de `OPENROUTER_ENABLED`, hoy solo dev hasta documentar la revisión de privacidad).
+- SPEC-036: el docente elige proveedor y modelo por modalidad (texto/imagen) y
+  modelo/voz/idioma de TTS en `GET/PUT /api/v1/ai/model-preferences`; los
+  `RoutingTextGenerator`/`RoutingImageGenerator` despachan al adaptador resuelto.
+  `GET /api/v1/ai/models` combina el catálogo curado de OpenRouter con el
+  descubrimiento en vivo de modelos de Gemini (`ai.models.list()`, caché 10 min
+  por hash de clave, invalidada al guardar/revocar la clave). La lectura en voz
+  alta del cuento usa `POST /api/v1/books/:id/narration` (una página por request,
+  PCM L16 envuelto en WAV; el lector cae a la voz del navegador si falla).
 - Los repositorios tienen versión **Supabase** y **in-memory** (fallback de dev y
   CI). Deben comportarse igual: los tests cubren la paridad.
 - La selección se hace por configuración (`SupabaseService.getClient()`,

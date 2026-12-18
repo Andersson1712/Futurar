@@ -4,8 +4,8 @@ import { PinoLogger } from 'nestjs-pino';
 import { validateEnv } from '../config/env.validation';
 import { fakePinoLogger } from '../observability/fake-pino-logger';
 import { AiModule } from './ai.module';
-import { GeminiImageAdapter } from './infrastructure/gemini/gemini-image.adapter';
-import { GeminiTextAdapter } from './infrastructure/gemini/gemini-text.adapter';
+import { RoutingImageGenerator } from './application/routing-image.generator';
+import { RoutingTextGenerator } from './application/routing-text.generator';
 import { GeminiTtsAdapter } from './infrastructure/gemini/gemini-tts.adapter';
 import { GeminiClientProvider } from './infrastructure/gemini/gemini-client.provider';
 import {
@@ -31,8 +31,10 @@ describe('AiModule', () => {
       .useValue(fakePinoLogger())
       .compile();
 
-    expect(moduleRef.get(TEXT_GENERATOR)).toBeInstanceOf(GeminiTextAdapter);
-    expect(moduleRef.get(IMAGE_GENERATOR)).toBeInstanceOf(GeminiImageAdapter);
+    expect(moduleRef.get(TEXT_GENERATOR)).toBeInstanceOf(RoutingTextGenerator);
+    expect(moduleRef.get(IMAGE_GENERATOR)).toBeInstanceOf(
+      RoutingImageGenerator,
+    );
     expect(moduleRef.get(TTS_GENERATOR)).toBeInstanceOf(GeminiTtsAdapter);
     expect(moduleRef.get(SECRET_PROVIDER)).toBeDefined();
     expect(moduleRef.get(GeminiClientProvider)).toBeInstanceOf(
