@@ -1,12 +1,18 @@
-import { ConfigService } from '@nestjs/config';
 import { Modality, type GoogleGenAI } from '@google/genai';
 import { AiProviderError } from '../../ai.errors';
+import type { ModelSelectionService } from '../../application/model-selection.service';
 import { GeminiTtsAdapter, MAX_TTS_INPUT_CHARS } from './gemini-tts.adapter';
 import { GeminiClientProvider } from './gemini-client.provider';
 
+const DEFAULT_TTS = {
+  model: 'gemini-3.8-flash-tts',
+  voice: 'Kore',
+  language: 'es-419',
+};
+
 function buildAdapter(
   generateContent: jest.Mock,
-  config: Record<string, string> = {},
+  resolved: { model: string; voice: string; language: string } = DEFAULT_TTS,
 ) {
   const client = {
     models: { generateContent },
@@ -16,7 +22,11 @@ function buildAdapter(
     getClient: jest.fn().mockResolvedValue(client),
   } as unknown as GeminiClientProvider;
 
-  return new GeminiTtsAdapter(clientProvider, new ConfigService(config));
+  const modelSelection = {
+    resolveTts: jest.fn().mockResolvedValue(resolved),
+  } as unknown as ModelSelectionService;
+
+  return new GeminiTtsAdapter(clientProvider, modelSelection);
 }
 
 describe('GeminiTtsAdapter', () => {
@@ -95,6 +105,46 @@ describe('GeminiTtsAdapter', () => {
     });
   });
 
+  it('uses the resolved teacher TTS preference for model, voice and language (SPEC-036 AC-10)', async () => {
+    const generateContent = jest.fn().mockResolvedValue({
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                inlineData: {
+                  data: Buffer.from('a').toString('base64'),
+                  mimeType: 'audio/L16',
+                },
+              },
+            ],
+          },
+        },
+      ],
+    });
+    const adapter = buildAdapter(generateContent, {
+      model: 'gemini-teacher-tts',
+      voice: 'Puck',
+      language: 'es-ES',
+    });
+
+    const result = await adapter.synthesize({
+      text: 'Hola',
+      tenantId: 'teacher-1',
+    });
+
+    const calls = generateContent.mock.calls as Array<
+      [{ model: string; config: { speechConfig: unknown } }]
+    >;
+    const sent = calls[0][0];
+    expect(sent.model).toBe('gemini-teacher-tts');
+    expect(sent.config.speechConfig).toEqual({
+      voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Puck' } },
+      languageCode: 'es-ES',
+    });
+    expect(result.model).toBe('gemini-teacher-tts');
+  });
+
   it('rejects empty input without calling the provider', async () => {
     const generateContent = jest.fn();
     const adapter = buildAdapter(generateContent);
@@ -123,7 +173,12 @@ describe('GeminiTtsAdapter', () => {
           new AiProviderError('PROVIDER_UNAVAILABLE', 'missing key'),
         ),
     } as unknown as GeminiClientProvider;
-    const adapter = new GeminiTtsAdapter(clientProvider, new ConfigService({}));
+    const modelSelection = {
+      resolveTts: jest
+        .fn()
+        .mockResolvedValue({ model: 'm', voice: 'Kore', language: 'es-419' }),
+    } as unknown as ModelSelectionService;
+    const adapter = new GeminiTtsAdapter(clientProvider, modelSelection);
 
     await expect(adapter.synthesize({ text: 'Hola' })).rejects.toMatchObject({
       code: 'PROVIDER_UNAVAILABLE',

@@ -51,6 +51,6 @@ export const DEFAULT_BOOK_IMAGE_BUCKET = 'book-images';
     },
     BooksService,
   ],
-  exports: [BOOK_REPOSITORY, BOOK_STORAGE],
+  exports: [BOOK_REPOSITORY, BOOK_STORAGE, BooksService],
 })
 export class BooksModule {}

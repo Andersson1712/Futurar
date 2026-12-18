@@ -15,6 +15,14 @@ function buildModelSelection(
     new InMemoryTeacherAiSettingsRepository(),
     configService,
     fakePinoLogger(),
+    { get: jest.fn().mockResolvedValue('gemini-test-key') },
+    {
+      discover: jest
+        .fn()
+        .mockResolvedValue({ text: [], image: [], tts: [], failed: true }),
+      getCachedModels: jest.fn().mockResolvedValue(undefined),
+      invalidateCache: jest.fn(),
+    } as never,
   );
 }
 
@@ -26,6 +34,7 @@ function buildAdapter(
     get: jest.fn().mockResolvedValue('or-test-key'),
   } as unknown as OpenRouterSecretProvider;
   const configService = new ConfigService({
+    OPENROUTER_ENABLED: 'true',
     OPENROUTER_BOOK_IMAGE_MODEL: 'google/gemini-3.1-flash-image',
     ...config,
   });
@@ -106,7 +115,7 @@ describe('OpenRouterImageAdapter (SPEC-033)', () => {
 
   it('resolves the model through ModelSelectionService with the request vertical (SPEC-033B)', async () => {
     const fetchMock = jest.fn().mockResolvedValue(imageResponse('aGk='));
-    const configService = new ConfigService({});
+    const configService = new ConfigService({ OPENROUTER_ENABLED: 'true' });
     const secrets = {
       get: jest.fn().mockResolvedValue('or-test-key'),
     } as unknown as OpenRouterSecretProvider;
@@ -193,7 +202,7 @@ describe('OpenRouterImageAdapter (SPEC-033)', () => {
     const secrets = {
       get: jest.fn().mockResolvedValue('or-test-key'),
     } as unknown as OpenRouterSecretProvider;
-    const configService = new ConfigService({});
+    const configService = new ConfigService({ OPENROUTER_ENABLED: 'true' });
     const client = new OpenRouterClient(configService, secrets);
     const adapter = new OpenRouterImageAdapter(
       client,

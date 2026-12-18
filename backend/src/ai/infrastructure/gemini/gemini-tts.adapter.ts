@@ -1,14 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { Modality } from '@google/genai';
 import { AiProviderError, toProviderError } from '../../ai.errors';
+import { ModelSelectionService } from '../../application/model-selection.service';
 import {
   SpeechSynthesisRequest,
   SpeechSynthesisResult,
   TtsPort,
 } from '../../domain/ports/tts.port';
 import { GeminiClientProvider } from './gemini-client.provider';
-import { GEMINI_DEFAULTS, resolveGeminiConfigValue } from './gemini.config';
 
 export const MAX_TTS_INPUT_CHARS = 32_000;
 
@@ -16,7 +15,7 @@ export const MAX_TTS_INPUT_CHARS = 32_000;
 export class GeminiTtsAdapter implements TtsPort {
   constructor(
     private readonly clientProvider: GeminiClientProvider,
-    private readonly configService: ConfigService,
+    private readonly modelSelection: ModelSelectionService,
   ) {}
 
   async synthesize(
@@ -37,25 +36,11 @@ export class GeminiTtsAdapter implements TtsPort {
     }
 
     const client = await this.clientProvider.getClient(request.tenantId);
-    const model = resolveGeminiConfigValue(
-      this.configService,
-      'AI_MODEL_TTS',
-      GEMINI_DEFAULTS.ttsModel,
-    );
-    const voiceName =
-      request.voiceName?.trim() ||
-      resolveGeminiConfigValue(
-        this.configService,
-        'AI_TTS_VOICE',
-        GEMINI_DEFAULTS.ttsVoice,
-      );
-    const languageCode =
-      request.languageCode?.trim() ||
-      resolveGeminiConfigValue(
-        this.configService,
-        'AI_TTS_LANGUAGE',
-        GEMINI_DEFAULTS.ttsLanguage,
-      );
+    // SPEC-036 D6: teacher preference → env → default resolution.
+    const resolved = await this.modelSelection.resolveTts(request.tenantId);
+    const model = resolved.model;
+    const voiceName = request.voiceName?.trim() || resolved.voice;
+    const languageCode = request.languageCode?.trim() || resolved.language;
 
     try {
       const response = await client.models.generateContent({

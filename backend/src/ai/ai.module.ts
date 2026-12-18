@@ -102,11 +102,15 @@ import { GeminiTtsAdapter } from './infrastructure/gemini/gemini-tts.adapter';
 import { OpenRouterClient } from './infrastructure/openrouter/openrouter-client';
 import { OpenRouterImageAdapter } from './infrastructure/openrouter/openrouter-image.adapter';
 import { OpenRouterTextAdapter } from './infrastructure/openrouter/openrouter-text.adapter';
-import { isOpenRouterEnabled } from './infrastructure/openrouter/openrouter.config';
 import { AiCredentialsController } from './ai-credentials.controller';
 import { AiCredentialsService } from './ai-credentials.service';
 import { ModelCatalogController } from './model-catalog.controller';
 import { ModelSelectionService } from './application/model-selection.service';
+import { GeminiModelCatalogService } from './application/gemini-model-catalog.service';
+import { RoutingTextGenerator } from './application/routing-text.generator';
+import { RoutingImageGenerator } from './application/routing-image.generator';
+import { BooksNarrationService } from '../books/books-narration.service';
+import { BooksNarrationController } from '../books/books-narration.controller';
 import { TEACHER_AI_SETTINGS_REPOSITORY } from './application/teacher-ai-settings.repository';
 import type { TeacherAiSettingsRepository } from './application/teacher-ai-settings.repository';
 import { InMemoryTeacherAiSettingsRepository } from './application/in-memory-teacher-ai-settings.repository';
@@ -134,6 +138,7 @@ import {
     AiCredentialsController,
     ModelCatalogController,
     ExportsController,
+    BooksNarrationController,
   ],
   providers: [
     EnvSecretProvider,
@@ -192,28 +197,15 @@ import {
           : memory,
       inject: [SupabaseService, InMemoryTeacherAiSettingsRepository],
     },
+    GeminiModelCatalogService,
     ModelSelectionService,
-    {
-      // Privacy gate (owner review, blocks activation): OpenRouter stays
-      // off unless OPENROUTER_ENABLED=true (dev-only until reviewed).
-      // TTS always stays on Gemini (out of scope for SPEC-033).
-      provide: TEXT_GENERATOR,
-      useFactory: (
-        configService: ConfigService,
-        gemini: GeminiTextAdapter,
-        openRouter: OpenRouterTextAdapter,
-      ) => (isOpenRouterEnabled(configService) ? openRouter : gemini),
-      inject: [ConfigService, GeminiTextAdapter, OpenRouterTextAdapter],
-    },
-    {
-      provide: IMAGE_GENERATOR,
-      useFactory: (
-        configService: ConfigService,
-        gemini: GeminiImageAdapter,
-        openRouter: OpenRouterImageAdapter,
-      ) => (isOpenRouterEnabled(configService) ? openRouter : gemini),
-      inject: [ConfigService, GeminiImageAdapter, OpenRouterImageAdapter],
-    },
+    RoutingTextGenerator,
+    RoutingImageGenerator,
+    BooksNarrationService,
+    // SPEC-036 D7: both providers stay registered; the routing generators
+    // resolve provider+model per teacher (OpenRouter stays behind the flag).
+    { provide: TEXT_GENERATOR, useClass: RoutingTextGenerator },
+    { provide: IMAGE_GENERATOR, useClass: RoutingImageGenerator },
     { provide: TTS_GENERATOR, useClass: GeminiTtsAdapter },
     InMemoryIdempotencyStore,
     {
