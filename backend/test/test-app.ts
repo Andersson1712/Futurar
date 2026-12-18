@@ -186,9 +186,7 @@ export async function createAiE2ETestApp(
   // ConfigModule snapshots env at import time; build the ConfigService from
   // the env this test-app just applied so per-suite flags win over .env.
   const validatedEnv = validateEnv({ ...process.env });
-  const configService = new ConfigService(
-    validatedEnv as unknown as Record<string, unknown>,
-  );
+  const configService = new ConfigService(validatedEnv);
   const testingModule = Test.createTestingModule({
     imports: [AppModule],
   })
