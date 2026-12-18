@@ -198,6 +198,28 @@ describe('AI model selection E2E (SPEC-033B, mocked HTTP)', () => {
     });
   });
 
+  it('036-AC4 rejects an unknown provider with 422 INVALID_PROVIDER and keeps the row', async () => {
+    const before = await request(app.getHttpServer())
+      .get('/api/v1/ai/model-preferences')
+      .set('Authorization', AUTH_HEADER)
+      .expect(200);
+
+    const response = await request(app.getHttpServer())
+      .put('/api/v1/ai/model-preferences')
+      .set('Authorization', AUTH_HEADER)
+      .send({ textProvider: 'openai' })
+      .expect(422);
+
+    expect(response.body).toMatchObject({ code: 'INVALID_PROVIDER' });
+
+    const after = await request(app.getHttpServer())
+      .get('/api/v1/ai/model-preferences')
+      .set('Authorization', AUTH_HEADER)
+      .expect(200);
+
+    expect(after.body).toEqual(before.body);
+  });
+
   it('033B-4 applies the selected image model to the next generation', async () => {
     await request(app.getHttpServer())
       .put('/api/v1/ai/model-preferences')

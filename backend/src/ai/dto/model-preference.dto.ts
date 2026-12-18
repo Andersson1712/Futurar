@@ -1,18 +1,22 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsOptional, IsString, MaxLength } from 'class-validator';
 
 const MODEL_SLUG_MAX_LENGTH = 120;
 const PROVIDERS = ['gemini', 'openrouter'] as const;
 
 export class ModelPreferenceDto {
+  // Provider is validated by ModelSelectionService (422 INVALID_PROVIDER);
+  // the DTO only checks the shape so the spec error code is reachable.
   @ApiPropertyOptional({ enum: PROVIDERS })
   @IsOptional()
-  @IsIn(PROVIDERS)
+  @IsString()
+  @MaxLength(40)
   textProvider?: 'gemini' | 'openrouter';
 
   @ApiPropertyOptional({ enum: PROVIDERS })
   @IsOptional()
-  @IsIn(PROVIDERS)
+  @IsString()
+  @MaxLength(40)
   imageProvider?: 'gemini' | 'openrouter';
 
   @ApiPropertyOptional({ description: 'Teacher-selected text model slug' })
