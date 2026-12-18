@@ -108,7 +108,9 @@ test.describe('board entry (SPEC-029C)', () => {
     await expect(page.locator('[data-option]', { hasText: BOARD_TITLE })).toBeVisible();
 
     await page.locator('[data-option]', { hasText: BOARD_TITLE }).click();
-    await expect(page.getByText(BOARD_TITLE)).toBeVisible({
+    await expect(
+      page.getByRole('heading', { level: 2, name: BOARD_TITLE }),
+    ).toBeVisible({
       timeout: 20_000,
     });
     await expect(page.locator('[data-option]', { hasText: 'Contento' })).toBeVisible();

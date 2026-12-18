@@ -78,6 +78,8 @@ const StudentLibrary: React.FC<StudentLibraryProps> = ({
     // presentations and boards. Legacy `stories` are no longer read
     // (SPEC-032 backfill verified empty); the table stays as rollback safety.
     useEffect(() => {
+        let cancelled = false;
+
         const fetchStories = async () => {
             setIsLoading(true);
             setError(null);
@@ -125,6 +127,8 @@ const StudentLibrary: React.FC<StudentLibraryProps> = ({
                 console.warn('Backend boards unavailable:', e);
             }
 
+            if (cancelled) return;
+
             setEntries([
                 ...backendStories.map((story) => ({
                     story,
@@ -151,6 +155,10 @@ const StudentLibrary: React.FC<StudentLibraryProps> = ({
         };
 
         void fetchStories();
+
+        return () => {
+            cancelled = true;
+        };
     }, [studentId]);
 
     // Convert stories to scan options
