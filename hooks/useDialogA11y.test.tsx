@@ -60,4 +60,51 @@ describe('useDialogA11y (SPEC-016)', () => {
 
     trigger.remove();
   });
+
+  it('keeps focus in a text field when the dialog re-renders with an inline onClose', () => {
+    function TypingDialog({ text }: { text: string }) {
+      const ref = useRef<HTMLDivElement>(null);
+
+      useDialogA11y(ref, true, () => undefined);
+
+      return (
+        <div ref={ref} role="dialog" aria-modal="true" aria-label="Prueba">
+          <button>Cerrar</button>
+          <textarea aria-label="Mensaje" defaultValue={text} />
+        </div>
+      );
+    }
+
+    const { rerender } = render(<TypingDialog text="H" />);
+    const textarea = screen.getByLabelText('Mensaje') as HTMLTextAreaElement;
+    textarea.focus();
+
+    rerender(<TypingDialog text="Ho" />);
+    expect(document.activeElement).toBe(textarea);
+
+    rerender(<TypingDialog text="Hol" />);
+    expect(document.activeElement).toBe(textarea);
+  });
+
+  it('focuses the configured initial element when the dialog opens', () => {
+    function FocusDialog() {
+      const ref = useRef<HTMLDivElement>(null);
+      const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+      useDialogA11y(ref, true, () => undefined, {
+        initialFocusRef: textareaRef,
+      });
+
+      return (
+        <div ref={ref} role="dialog" aria-modal="true" aria-label="Prueba">
+          <button>Cerrar</button>
+          <textarea ref={textareaRef} aria-label="Mensaje" />
+        </div>
+      );
+    }
+
+    render(<FocusDialog />);
+
+    expect(document.activeElement).toBe(screen.getByLabelText('Mensaje'));
+  });
 });
