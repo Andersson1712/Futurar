@@ -486,6 +486,8 @@ export type Database = {
     }
 }
 
+import type { StoryPage } from '../types';
+
 // Helper types for easier usage
 export type Tables<T extends keyof Database['public']['Tables']> = Database['public']['Tables'][T]['Row']
 export type InsertTables<T extends keyof Database['public']['Tables']> = Database['public']['Tables'][T]['Insert']
@@ -496,7 +498,10 @@ export type AIConfig = Tables<'ai_config'>
 export type Teacher = Tables<'teachers'>
 export type Student = Tables<'students'>
 export type StudentSettings = Tables<'student_settings'>
-export type Story = Tables<'stories'>
+export type Story = Tables<'stories'> & {
+    /** SPEC-037: structured backend book pages (optional for legacy/summary). */
+    pages?: StoryPage[];
+};
 export type UsageSession = Tables<'usage_sessions'>
 
 // Student element types
