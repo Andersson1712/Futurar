@@ -4,8 +4,8 @@ import {
   BOOK_RESPONSE_JSON_SCHEMA,
   buildBookPrompt,
   buildBookSystemInstruction,
-} from '../prompts/book/v1';
-import type { BookPromptParams } from '../prompts/book/v1';
+} from '../prompts/book/v2';
+import type { BookPromptParams } from '../prompts/book/v2';
 import type { BookGenerationCommand } from './book-generation.use-case';
 
 export const BOOK_LANGUAGE = 'es-AR';

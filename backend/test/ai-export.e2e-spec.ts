@@ -52,6 +52,7 @@ function mockValidBook(mockTextGenerate: jest.Mock): void {
           pageNumber: 2,
           content:
             'El dragon encontro la estrella perdida y la devolvio al cielo.',
+          imagePrompt: 'The little dragon returns the lost star to the sky',
         },
       ],
     }),
