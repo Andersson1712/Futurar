@@ -8,6 +8,14 @@ export interface ScanOption {
   level?: number;
 }
 
+/** SPEC-037: one storybook page with its optional illustration. */
+export interface StoryPage {
+  pageNumber: number;
+  content: string;
+  imagePrompt?: string;
+  imageUrl?: string;
+}
+
 export enum AppStep {
   PROFILE = 'PROFILE',
   MENU = 'MENU',

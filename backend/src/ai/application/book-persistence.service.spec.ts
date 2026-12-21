@@ -153,8 +153,10 @@ describe('BookPersistenceService', () => {
 
     expect(generate).toHaveBeenCalledWith({
       prompt: 'a dragon',
-      aspectRatio: '1:1',
-      imageSize: '1K',
+      aspectRatio: '4:3',
+      imageSize: '2K',
+      tenantId: 'user-1',
+      vertical: 'book',
     });
     expect(upload).toHaveBeenCalledWith(path, expect.any(Buffer), 'image/png');
     expect(firstSaveInput(save).audit.imageCount).toBe(1);

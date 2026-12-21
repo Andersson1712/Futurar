@@ -1,4 +1,6 @@
 import type { Story } from '../types/database';
+import type { StoryPage } from '../types';
+import { normalizeStoryPages, storyCoverImage } from '../utils/bookPages';
 import type {
   BookDetailPayload,
   BookSummaryPayload,
@@ -18,15 +20,17 @@ export function bookToStory(
   book: GeneratedBookPayload,
   meta: StoryBookMeta,
 ): Story {
+  const pages: StoryPage[] = normalizeStoryPages(book.pages);
+
   return {
     id: book.id ?? 'generated',
     title: book.title,
-    content: book.pages.map((page) => page.content).join('\n\n'),
+    content: pages.map((page) => page.content).join('\n\n'),
     protagonist: meta.protagonist,
     scenery: meta.scenery,
     mission: meta.mission,
     style: meta.style,
-    image_url: book.pages.find((page) => page.imageUrl)?.imageUrl ?? null,
+    image_url: storyCoverImage(pages),
     student_id: meta.studentId,
     type: 'story',
     created_at: meta.createdAt ?? new Date().toISOString(),
@@ -34,6 +38,7 @@ export function bookToStory(
     dedication_to: book.dedication ?? null,
     dedication_reason: null,
     dedication_position: null,
+    pages,
   };
 }
 
@@ -89,5 +94,6 @@ export function bookSummaryToStory(
     dedication_to: null,
     dedication_reason: null,
     dedication_position: null,
+    pages: [],
   };
 }

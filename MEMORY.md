@@ -3,54 +3,43 @@
 > Living memory for agents. Read first, update last. Prune obsolete content; keep under ~50 lines.
 
 ## Current State
-- MVP: accessible creation for severe motor disabilities, switch or direct input; frontend AI REMOVED (SPEC-001), generation gated by `AI_ENDPOINTS_ENABLED` until the key is rotated.
-- SPEC-002→034 done: Nest 12 AI backend, /api/v1, jobs/SSE, persistence, frontend via backend, a11y, test infra + CI/governance, encrypted keys, profiles, contacts, actions catalog + limits, observability, 4 verticals, legacy backfill + retire, EPUB/PDF exports, OpenRouter multi-model, DB-owned teacher identity (SPEC-034); legacy `stories` read-only (SPEC-032). SPEC-035 done: per-student columns 1–4 and 5 module toggles enforced (menu filter + disabled-step fallback). SPEC-036 done: per-teacher provider/model/TTS preferences, live Gemini model discovery, OpenRouter key UI, narration endpoint + reader read-aloud; FocusStage scanning surface merged.
+- MVP: accessible creation for severe motor disabilities, switch or direct input; frontend AI REMOVED (SPEC-001), generation gated by `AI_ENDPOINTS_ENABLED` until key rotation.
+- SPEC-002→036 done (Nest 12 AI backend, jobs/SSE, persistence, a11y, tests/CI, encrypted keys, profiles/contacts, actions/limits, 4 verticals, exports, OpenRouter, teacher identity, per-student columns/modules, provider/model/TTS + narration, FocusStage).
+- SPEC-037 done on `feat/spec-037-book-experience` (not merged): story detail uses FocusStage, PDF asks dedication choice, dialog focus fix, animated storybook reader with real pages/images, `book/v2` prompt + per-page image prompts. Local checks green: frontend 204 unit + 41 e2e (1 skipped), backend 429 unit + 60 e2e, typecheck/build/lint.
 
 ## Architecture Decisions
-- Nest backend is the single source of truth for AI and data; the frontend uses
-  Supabase Auth only. Ports `src/ai/domain/ports`, adapters `…/gemini`.
-- Teacher identity is DB-owned since SPEC-034: a `security definer` trigger on
-  `auth.users` (migration 0015) creates the `teachers` row, and the frontend never
-  touches that table. RLS stays OFF on `teachers`/`stories`/`usage_sessions` by owner
-  decision (SPEC-034 D4) — every authenticated foundation may see every teacher.
-- /api/v1 + Swagger (off in prod); AiError envelope; Idempotency-Key; SSE with header
-  auth; `check:supabase` blocks imports AND `.from(`/`.rpc(` in scanned files.
-- `QUEUE_DRIVER=inline|bullmq` (bullmq with `REDIS_URL`); jobs in Supabase with
-  in-memory fallback; retries 3× exponential + circuit breaker.
-- Books in `books`/`book_versions` (idempotent by job id, per-version audit,
-  soft delete); images optional in a private bucket, signed URLs on read.
-- Frontend `backendApi` (JWT refresh/retry) + `bookGeneration` (SSE + polling);
-  library merges backend books with legacy `stories` read-only (no duplicate saves).
-- Prompts versioned (`book/v1`, 5/10/15 pages, audience, dedication); output
-  validated/moderated/limited.
-- NestJS 12 + TS 6 (ESM/require(esm)); Jest needs
-  NODE_OPTIONS=--experimental-vm-modules. UI es-AR; SDD; a11y WCAG 2.2 AA.
-- Integration branch `dev`; feature branch from dev + PR to dev; `main` frozen
-  and protected (1 review, linear, squash-only); legacy backup `dev-legacy-backup`.
+- Nest backend owns AI/data; frontend uses Supabase Auth only. Ports `src/ai/domain/ports`, adapters `…/gemini`/`…/openrouter`.
+- Teacher identity DB-owned (SPEC-034, trigger migration 0015); RLS OFF on `teachers`/`stories`/`usage_sessions` by owner decision.
+- `/api/v1` + Swagger (off in prod); AiError envelope; Idempotency-Key; SSE with header auth; `check:supabase` blocks imports and `.from(`/`.rpc(`.
+- `QUEUE_DRIVER=inline|bullmq` (bullmq + `REDIS_URL`); jobs in Supabase with in-memory fallback; retries 3× exponential + circuit breaker.
+- Books in `books`/`book_versions` (idempotent by job id, audit, soft delete); images optional in private `book-images` bucket when `BOOK_IMAGES_ENABLED=true`, signed on read.
+- Frontend `backendApi` + `bookGeneration` (SSE/poll); library merges backend books (legacy stories read-only). `Story`/`StoryConfig`/`progressStore` carry optional `StoryPage[]`; `bookMappers` keeps backend pages; `utils/bookPages` normalizes + legacy fallback.
+- Prompts versioned: current `book/v2` (arc, character bible, mandatory 500-char `imagePrompt`; v1 kept for audit); images 4:3 / 2K, tenant/vertical routed, fail-soft. `utils/pdfGenerator` renders cover + dedication + real pages/images.
+- StoryDetail uses `FocusStage`; `StoryReader` storybook (cover open, page turns, paper pages, image fallback, `Página X de Y` aria-live/speech); CSS in `index.html`.
+- NestJS 12 + TS 6 (ESM; Jest needs `NODE_OPTIONS=--experimental-vm-modules`). UI es-AR; SDD; a11y WCAG 2.2 AA.
+- Integration `dev`; feature branch from dev + PR to dev; `main` frozen/protected. No commit directly to main/dev.
 
 ## Learnings / Edge Cases
-- TS 6: explicit `rootDir`/`types`, no `baseUrl`, `import type` in decorated signatures (TS1272). Swagger must be set up before `app.listen`; raw bullmq needs a Redis ping + `maxRetriesPerRequest: null`.
-- Supabase JS is untyped here: cast responses; storage paths use the job id; signed URLs never persisted.
+- TS 6: explicit `rootDir`/`types`, no `baseUrl`, `import type` in decorated signatures (TS1272). Swagger before `app.listen`; raw bullmq needs Redis ping + `maxRetriesPerRequest: null`.
+- Supabase JS untyped here: cast responses; storage paths use job id; signed URLs never persisted.
 - Gemini TTS lacks es-AR (default es-419); models gemini-3.8-flash / gemini-3.1-flash-image / gemini-3.8-flash-tts.
-- Input contract: pointerdown on `[data-option]` wins over scan focus; never act on release. Rule: frontend/student decisions are accessibility-first (scan stops, deterministic timing, semantic pages, loud config errors); page changes always show + speak `Página X de Y` (aria-live).
-- Scroll: vertical scroll allowed (`overflow-x` only, `pan-y`, dvh, `safe-center`); never global `overflow: hidden`.
-- Menus/modals: trapped dialog + backdrop (`isModalOpen` pauses grids); capture-phase keydown.
-- Autosave: `futurar_progress_v1` per student (whitelisted steps, empty config valid); clears on profile switch/new story/logout.
-- A11y per profile: `student_settings` (migration 0003) seeds ScanSettings; `<html>` gets font/line/uppercase/bold; voice es-AR→es-US; reduced-motion/contrast CSS. Audit: axe-core in Vitest (color-contrast off in jsdom) + `utils/contrast` ratios; `useDialogA11y` for dialogs; declaration in `docs/accessibility/`.
-- CI (SPEC-019 + rescue #35/#44): `.github/workflows/ci.yml` (frontend/e2e/backend + `commitlint`, Node 24); `dev`/`main` protected (4 checks, linear, squash-only, auto-delete, PR head must be up to date with base); NO husky — claimed in CONTRIBUTING/ADR 0006 but its branch never merged; `scripts/github-governance.sh` re-applies protection via `gh api`; test infra: MSW 2.x (v3 needs TS ≥5.9), coverage floor 36/35/33/37, E2E mocks Supabase+Nest, i18n `t()`.
-- Backend e2e needs `AI_ENDPOINTS_ENABLED=true` + mock GEMINI/OPENROUTER keys + SUPABASE_URL/SERVICE_KEY exported in the shell BEFORE Node starts: `ConfigModule.forRoot` snapshots at import time, so `test-app.ts`'s late `process.env` assignment loses to the local `.env` → every AI request 503 `AI_ENDPOINTS_DISABLED`; run `npx jest --config ./test/jest-e2e.json --runInBand`.
-- Credentials: `ai_credentials` + AES-256-GCM (`AI_SECRETS_MASTER_KEY`, base64 32B); async tenant-aware SecretProvider (DB → env); clients cached by key hash; flag `AI_CREDENTIALS_ENABLED` default false; API returns metadata only. SPEC-033D: resolution is provider-aware per secret name (`GEMINI_API_KEY`→gemini, `OPENROUTER_API_KEY`→openrouter); a stored-but-unreadable key fails loudly, only a missing/revoked row falls back to env; shared `CREDENTIAL_PROVIDERS` union drives the type, `AI_PROVIDERS`, service and Swagger enum.
-- Profiles (SPEC-021): `ProfilesModule` CRUD scoped by JWT teacher, soft delete (`is_active=false`), `PUT /settings`, read-only `GET /options`; generation defaults from `book_story_size`/`book_audience` (fallback medium/child); frontend only via `services/backendProfiles.ts`.
-- Contacts/dedications (SPEC-022): `profile_contacts` (1:N, cascade) via `ProfilesModule`; book-level `dedication_to/reason/position` + `is_favorite` with PUT/DELETE `/books/:id/dedication` and PUT `/books/:id/favorite`; reader modal uses contacts, PDF prefills; legacy `stories` stay read-only.
-- Actions catalog (SPEC-023/023B): `actions → action_options → action_option_items` per teacher + `profile_actions`/`profile_option_items`; profile create seeds defaults and `modules` mirrors actions; `GET /profiles/:id/options` returns enabled items of every level (`level`/`sortOrder`); limits enforced on save (`max_enabled` per option, `action_options.max_per_page` per level, migration 0008) → 422 `LIMIT_EXCEEDED`; wizard pages by level via `utils/optionPages` + "Más opciones" + page indicator.
-- Docs (SPEC-025): README EN + `README.es.md`, CONTRIBUTING/SECURITY/CODE_OF_CONDUCT, `docs/adr/` (7 ADRs), `docs/{guides,architecture,accessibility}` guides + `docs/i18n.md`; plain Markdown, no site generator. Drift corregido 2026-12-14: README/README.es/architecture dicen Gemini + OpenRouter, migraciones 0000→0015, módulos reales y flags por vertical.
+- Dialog a11y: `useDialogA11y` reads `onClose` via ref (inline callbacks safe, typing never steals focus) + optional `initialFocusRef`; scan paused while dialogs open.
+- Input contract: pointerdown on pressed option wins over scan focus; never act on release; keyboard/programmatic click detail 0 allowed. Page changes always show + speak `Página X de Y` (aria-live).
+- Scroll: vertical allowed (`overflow-x` only, `pan-y`, dvh, `safe-center`); never global `overflow: hidden`. Menus/modals trapped + backdrop (`isModalOpen` pauses grids).
+- Autosave `futurar_progress_v1` per student (whitelisted steps/pages); clears on profile switch/new story/logout.
+- A11y per profile: `student_settings` (0003) seeds ScanSettings; `<html>` font/line/uppercase/bold; voice es-AR→es-US; reduced-motion/contrast CSS; axe-core in Vitest + `utils/contrast`; `useDialogA11y`.
+- CI `.github/workflows/ci.yml` (frontend/e2e/backend + commitlint, Node 24); `dev`/`main` protected; `scripts/github-governance.sh`; no husky; MSW 2.x; coverage floor 36/35/33/37; i18n `t()`.
+- Backend e2e: export `AI_ENDPOINTS_ENABLED=true`, mock GEMINI/OPENROUTER keys, SUPABASE_URL/SERVICE_KEY in shell BEFORE Node (`ConfigModule` snapshots at import); `npx jest --config ./test/jest-e2e.json --runInBand`.
+- Credentials: `ai_credentials` + AES-256-GCM (`AI_SECRETS_MASTER_KEY`); async tenant SecretProvider (DB→env); clients cached by key hash; `AI_CREDENTIALS_ENABLED` default false; metadata only returned; provider-aware per secret (SPEC-033D).
+- Profiles (SPEC-021): CRUD scoped by JWT teacher, soft delete, `PUT /settings`, `GET /options`; defaults from `book_story_size`/`book_audience`; frontend via `backendProfiles`.
+- Contacts/dedications (SPEC-022): `profile_contacts`; book `dedication_to/reason/position` + `is_favorite`; PUT/DELETE `/books/:id/dedication`, PUT `/books/:id/favorite`; reader/detail modals use contacts; legacy read-only.
+- Actions (SPEC-023/023B): catalog + per-profile options; `GET /profiles/:id/options`; limits 422 `LIMIT_EXCEEDED`; wizard pages via `utils/optionPages`.
+- Docs (SPEC-025): README EN/ES, CONTRIBUTING/SECURITY/COC, ADRs, guides; README says Gemini+OpenRouter, migrations 0000→0016, real modules/flags.
+- Backend books have structured pages (no `CAPÍTULO` markers); never split them as chapters — use `pages` / `parseStoryPages`.
 
 ## Next Steps
-- [ ] Owner: rotate key; `book-images` bucket; `AI_SECRETS_MASTER_KEY`; `LOG_LEVEL=info` in `backend/.env.example`; apply migrations 0011+0012+0015+0016 on non-local DBs; chore Vite/TS.
-- [x] SPEC-029B/C (#45/#46). SPEC-032 (#47/#49). SPEC-031 (#50). SPEC-031B (#51). SPEC-033D (#52). SPEC-033B (#54). SPEC-034 (#57). SPEC-035 (#62). FocusStage (#63). SPEC-036 (#64).
-- [x] `feat/student-focus-stage` merged (#63): FocusStage redesign, speech Chromium fix, story sizes small/large, required Supabase Auth env at boot; CI fixes for Vitest auth env, library unmount guard and board e2e selector.
-- [x] `feat/spec-036-provider-models` merged (#64): provider/model/TTS preferences (`text_provider`/`image_provider`/`tts_*`, migration 0016), live Gemini discovery (`ai.models.list`, TTL cache, invalidada al guardar/revocar clave), routing generators, OpenRouter key UI, pickers, read-aloud `POST /books/:id/narration` (WAV, página por página, fallback voz navegador). Tests green in CI (backend unit/e2e, frontend unit/e2e, typecheck/build). Local migration 0016 applied; remote DB owner still must apply it. RDD native review due but START returned provider-unavailable — retry when reachable.
-- SPEC-036 notes: `test/test-app.ts` overrides `ConfigService` from the validated env (ConfigModule snapshots at import time); OpenRouter adapters honour `request.model` when the routing generator resolves it.
-- [ ] Deuda: `backend/.env.example` sin los flags por vertical ni `OPENROUTER_ENABLED`/`LOG_LEVEL` — bloqueado por la guarda de rutas sensibles (no deja leer ni editar archivos que matcheen `.env*`); necesita plan explícito del owner. La lista real de flags vive en `backend/src/config/env.validation.ts`.
-- Local stack (Linux): `supabase` CLI 3.6.0; stack in `supabase/` (project_id Futurar: API 54321, DB 54322, Studio 54323, Mailpit 54324) with migrations 0000→0016 applied. Frontend/backend `.env` point at local `http://127.0.0.1:54321`. Local test teacher: dev.test@futurar.local (migration 0015 trigger creates its `teachers` row).
-- Local env (Windows, outdated): the backend `npm test`/`test:e2e` scripts break at cmd.exe (POSIX `NODE_OPTIONS=` prefix) — use `$env:NODE_OPTIONS='--experimental-vm-modules'; npx jest`. `ms-playwright` is empty, so `npm run test:e2e` cannot run locally; `npx playwright install chromium` fixes it. The old rollup-binding crash is GONE (rollup 4.57.1 + win32-x64-msvc intact) — a half-installed `@testing-library/jest-dom` was the real cause, now repaired. `e2e/student-entry.spec.ts:33` asserts a transient spinner with the 5s default timeout and is flaky.
+- [ ] Owner: rotate key; create private `book-images` bucket + set `BOOK_IMAGES_ENABLED=true` in prod (needed for page illustrations; existing books not retroactive); `AI_SECRETS_MASTER_KEY`; `LOG_LEVEL=info`; apply migrations 0011+0012+0015+0016 on non-local DBs.
+- [x] SPEC-029B/C, 032, 031, 031B, 033D, 033B, 034, 035, FocusStage, 036 merged. SPEC-037 implemented locally; PR to `dev` pending.
+- [ ] Deuda: `backend/.env.example` missing per-vertical flags/`OPENROUTER_ENABLED`/`LOG_LEVEL` — blocked by sensitive-path guard; owner plan needed; real list in `env.validation.ts`.
+- Local stack (Linux): supabase CLI 3.6.0 in `supabase/` (API 54321, DB 54322, Studio 54323, Mailpit 54324), migrations 0000→0016; `.env` point local; teacher dev.test@futurar.local.
+- Local env (Windows, outdated): POSIX `NODE_OPTIONS=` in scripts breaks cmd.exe (set `$env:NODE_OPTIONS` + `npx jest`); `ms-playwright` empty (`npx playwright install chromium`); `e2e/student-entry.spec.ts:33` spinner timeout is flaky.

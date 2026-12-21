@@ -1,4 +1,4 @@
-import { BOOK_PROMPT_VERSION } from '../prompts/book/v1';
+import { BOOK_PROMPT_VERSION } from '../prompts/book/v2';
 import type { BookGenerationCommand } from './book-generation.use-case';
 import { PromptBuilderService } from './prompt-builder.service';
 
@@ -78,5 +78,25 @@ describe('PromptBuilderService', () => {
 
     expect(result.systemInstruction).toContain('JSON válido');
     expect(result.prompt).toContain('Formato de respuesta (JSON');
+  });
+
+  it('uses the book/v2 craft guidance and mandatory consistent image prompts', () => {
+    const result = builder.build(BASE_COMMAND);
+
+    expect(result.version).toBe('book/v2');
+    expect(result.prompt).toContain('arco completo');
+    expect(result.prompt).toContain('biblia de personaje');
+    expect(result.prompt).toContain('imagePrompt" OBLIGATORIO');
+    expect(result.prompt).toContain('dirección de arte');
+    expect(result.systemInstruction).toContain('director de arte');
+    expect(
+      (
+        result.responseJsonSchema as {
+          properties?: {
+            pages?: { items?: { required?: string[] } };
+          };
+        }
+      ).properties?.pages?.items?.required,
+    ).toContain('imagePrompt');
   });
 });
