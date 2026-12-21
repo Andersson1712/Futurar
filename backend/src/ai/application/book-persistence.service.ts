@@ -16,8 +16,8 @@ import { BOOK_STORAGE } from '../../books/book-storage.port';
 import type { BookStorage } from '../../books/book-storage.port';
 
 export const DEFAULT_SIGNED_URL_TTL_SECONDS = 3_600;
-export const BOOK_IMAGE_ASPECT_RATIO = '1:1';
-export const BOOK_IMAGE_SIZE = '1K';
+export const BOOK_IMAGE_ASPECT_RATIO = '4:3';
+export const BOOK_IMAGE_SIZE = '2K';
 
 export interface PersistBookInput {
   userId: string;
@@ -71,6 +71,8 @@ export class BookPersistenceService {
             prompt: page.imagePrompt,
             aspectRatio: BOOK_IMAGE_ASPECT_RATIO,
             imageSize: BOOK_IMAGE_SIZE,
+            tenantId: input.userId,
+            vertical: 'book',
           });
           await this.storage.upload(imagePath, image.data, image.mimeType);
           imageCount += 1;

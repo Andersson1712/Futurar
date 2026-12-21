@@ -34,7 +34,13 @@ const JOB: JobRecord = {
 
 const VALID_BOOK_TEXT = JSON.stringify({
   title: 'La aventura del dragón',
-  pages: [{ pageNumber: 1, content: 'Había una vez un dragón curioso.' }],
+  pages: [
+    {
+      pageNumber: 1,
+      content: 'Había una vez un dragón curioso.',
+      imagePrompt: 'A curious dragon in a magic forest',
+    },
+  ],
 });
 
 function buildRunner(job: JobRecord | null = JOB) {
@@ -106,7 +112,7 @@ describe('GenerationRunner', () => {
       expect.objectContaining({
         userId: 'user-1',
         model: 'gemini-test',
-        promptVersion: 'book/v1',
+        promptVersion: 'book/v2',
         generationJobId: 'job-1',
       }),
     );

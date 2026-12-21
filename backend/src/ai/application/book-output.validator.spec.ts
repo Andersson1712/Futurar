@@ -12,6 +12,7 @@ const buildPayload = (overrides: Record<string, unknown> = {}) => ({
     {
       pageNumber: 2,
       content: 'El dragón encontró la estrella perdida.',
+      imagePrompt: 'The little dragon finds the lost star in the night sky',
     },
   ],
   ...overrides,
@@ -100,6 +101,25 @@ describe('BookOutputValidator', () => {
     ];
 
     for (const payload of invalidPayloads) {
+      expect(codeOf(() => validator.validate(payload, 'child'))).toBe(
+        'INVALID_OUTPUT',
+      );
+    }
+  });
+
+  it('requires a page image prompt for every page (SPEC-037)', () => {
+    const missing = buildPayload();
+    delete (missing.pages[1] as { imagePrompt?: string }).imagePrompt;
+
+    const blank = buildPayload();
+    blank.pages[1].imagePrompt = '   ';
+
+    const tooLong = buildPayload();
+    tooLong.pages[1].imagePrompt = 'x'.repeat(
+      BOOK_LIMITS.maxImagePromptChars + 1,
+    );
+
+    for (const payload of [missing, blank, tooLong]) {
       expect(codeOf(() => validator.validate(payload, 'child'))).toBe(
         'INVALID_OUTPUT',
       );

@@ -147,4 +147,21 @@ describe('StoryReader dedication and favorite (SPEC-022)', () => {
 
     expect(screen.getByText('Para Ana')).toBeInTheDocument();
   });
+
+  it('keeps focus in the dedication name field while typing', async () => {
+    renderReader();
+
+    fireEvent.click(screen.getByText(t('reader.dedication')));
+    const dialog = await screen.findByRole('dialog');
+    const nameInput = dialog.querySelector(
+      '#reader-dedication-name',
+    ) as HTMLInputElement;
+    expect(document.activeElement).toBe(nameInput);
+
+    for (const partial of ['M', 'Ma', 'Mar', 'María']) {
+      fireEvent.change(nameInput, { target: { value: partial } });
+      expect(document.activeElement).toBe(nameInput);
+    }
+    expect(nameInput.value).toBe('María');
+  });
 });

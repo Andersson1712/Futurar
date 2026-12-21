@@ -1,5 +1,7 @@
 import { jsPDF } from 'jspdf';
 import { getChapterImage, getRandomImage } from './images';
+import { parseStoryPages } from './bookPages';
+import type { StoryPage } from '../types';
 
 interface Dedication {
     text: string;
@@ -13,21 +15,26 @@ interface GeneratePDFOptions {
     scenery: string;
     mission: string;
     style: string;
-    images?: Record<number, string>; // Pre-loaded images if any
+    pages?: StoryPage[];
+    images?: Record<number, string>; // Legacy pre-loaded images
     dedication?: Dedication;
     onProgress?: (status: string) => void;
 }
 
+const CREAM: [number, number, number] = [253, 249, 240];
+const INK: [number, number, number] = [45, 39, 32];
+const GOLD: [number, number, number] = [176, 138, 74];
+const SOFT_GOLD: [number, number, number] = [224, 207, 173];
+
 const stripMarkdown = (text: string): string => {
     return text
-        .replace(/\*\*(.*?)\*\*/g, '$1') // Bold
-        .replace(/\*(.*?)\*/g, '$1') // Italic
-        .replace(/#(.*?)\n/g, '$1') // Titles
-        .replace(/\[(.*?)\]\(.*?\)/g, '$1') // Links
-        .replace(/`/g, ''); // Code
+        .replace(/\*\*(.*?)\*\*/g, '$1')
+        .replace(/\*(.*?)\*/g, '$1')
+        .replace(/#{1,6}\s?(.*?)\n/g, '$1\n')
+        .replace(/\[(.*?)\]\(.*?\)/g, '$1')
+        .replace(/`/g, '');
 };
 
-// Helper to load image as base64
 const loadImage = (url: string): Promise<string> => {
     return new Promise((resolve, reject) => {
         const img = new Image();
@@ -40,11 +47,75 @@ const loadImage = (url: string): Promise<string> => {
             const ctx = canvas.getContext('2d');
             if (!ctx) return reject(new Error('No canvas context'));
             ctx.drawImage(img, 0, 0);
-            resolve(canvas.toDataURL('image/jpeg', 0.8));
+            resolve(canvas.toDataURL('image/jpeg', 0.85));
         };
         img.onerror = reject;
     });
 };
+
+function imageFormat(data: string): 'PNG' | 'JPEG' {
+    return data.startsWith('data:image/png') ? 'PNG' : 'JPEG';
+}
+
+/** Draws the decorative page frame shared by story pages and dedication. */
+function drawFrame(
+    doc: jsPDF,
+    pageWidth: number,
+    pageHeight: number,
+    margin: number,
+    contentWidth: number,
+) {
+    doc.setFillColor(...CREAM);
+    doc.rect(0, 0, pageWidth, pageHeight, 'F');
+
+    doc.setDrawColor(...SOFT_GOLD);
+    doc.setLineWidth(0.8);
+    doc.rect(margin - 6, margin - 6, contentWidth + 12, pageHeight - margin * 2 + 12);
+
+    doc.setDrawColor(...GOLD);
+    doc.setLineWidth(0.3);
+    doc.rect(margin - 3, margin - 3, contentWidth + 6, pageHeight - margin * 2 + 6);
+
+    // Corner ornaments
+    const corners = [
+        [margin - 3, margin - 3],
+        [pageWidth - margin + 3, margin - 3],
+        [margin - 3, pageHeight - margin + 3],
+        [pageWidth - margin + 3, pageHeight - margin + 3],
+    ];
+    doc.setFillColor(...GOLD);
+    for (const [x, y] of corners) {
+        doc.circle(x, y, 1.6, 'F');
+    }
+}
+
+const FOOTER_OFFSET = 12;
+
+function drawFooter(doc: jsPDF, pageWidth: number, pageHeight: number, text: string) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(140, 120, 90);
+    doc.text(text, pageWidth / 2, pageHeight - FOOTER_OFFSET, {
+        align: 'center',
+    });
+}
+
+async function resolveImage(
+    url: string | undefined,
+): Promise<{ data: string; format: 'PNG' | 'JPEG' } | null> {
+    if (!url) return null;
+
+    try {
+        const data = url.startsWith('http') || url.startsWith('blob:')
+            ? await loadImage(url)
+            : url;
+        if (!data) return null;
+        return { data, format: imageFormat(data) };
+    } catch (error) {
+        console.warn('Could not load image', error);
+        return null;
+    }
+}
 
 export const generateStoryPDF = async ({
     title,
@@ -53,205 +124,231 @@ export const generateStoryPDF = async ({
     scenery,
     mission,
     style,
+    pages: inputPages,
     images = {},
     dedication,
     onProgress
 }: GeneratePDFOptions): Promise<void> => {
-    try {
-        const doc = new jsPDF({
-            orientation: 'portrait',
-            unit: 'mm',
-            format: 'a4'
+    const doc = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4'
+    });
+
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const margin = 20;
+    const contentWidth = pageWidth - (margin * 2);
+    const storyPages = parseStoryPages(content, inputPages);
+
+    const legacyImage = (pageNumber: number, index: number): string | undefined =>
+        images[pageNumber] ?? images[index] ?? images[index + 1];
+
+    // --- COVER ---
+    onProgress?.('Preparando portada...');
+    drawFrame(doc, pageWidth, pageHeight, margin, contentWidth);
+
+    const coverUrl =
+        storyPages[0]?.imageUrl ??
+        images[0] ??
+        legacyImage(1, 0) ??
+        getRandomImage(scenery);
+    const coverImage = await resolveImage(coverUrl);
+    if (coverImage) {
+        const imgWidth = 140;
+        const imgHeight = 105;
+        const imgY = 48;
+        doc.setDrawColor(...GOLD);
+        doc.setLineWidth(0.8);
+        doc.roundedRect(
+            (pageWidth - imgWidth) / 2 - 2,
+            imgY - 2,
+            imgWidth + 4,
+            imgHeight + 4,
+            2,
+            2,
+            'S',
+        );
+        doc.addImage(
+            coverImage.data,
+            coverImage.format,
+            (pageWidth - imgWidth) / 2,
+            imgY,
+            imgWidth,
+            imgHeight,
+        );
+    }
+
+    doc.setFont('times', 'bold');
+    doc.setFontSize(28);
+    doc.setTextColor(...INK);
+    const coverTitle = doc.splitTextToSize(title, contentWidth - 10);
+    doc.text(coverTitle, pageWidth / 2, 180, { align: 'center' });
+
+    doc.setFont('times', 'italic');
+    doc.setFontSize(14);
+    doc.setTextColor(90, 74, 52);
+    doc.text(`${protagonist} en ${scenery}`, pageWidth / 2, 210, {
+        align: 'center',
+        maxWidth: contentWidth - 10,
+    });
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(11);
+    doc.setTextColor(110, 96, 78);
+    const metaY = 226;
+    doc.text(`Misión: ${mission}`, pageWidth / 2, metaY, {
+        align: 'center',
+        maxWidth: contentWidth,
+    });
+    doc.text(`Estilo: ${style}`, pageWidth / 2, metaY + 7, { align: 'center' });
+
+    drawFooter(doc, pageWidth, pageHeight, 'Generado con Futurar');
+
+    // --- DEDICATION (START) ---
+    if (dedication && dedication.position === 'start') {
+        onProgress?.('Añadiendo dedicatoria...');
+        doc.addPage();
+        drawFrame(doc, pageWidth, pageHeight, margin, contentWidth);
+        doc.setFont('times', 'italic');
+        doc.setFontSize(18);
+        doc.setTextColor(...INK);
+        const splitDedication = doc.splitTextToSize(
+            dedication.text,
+            contentWidth - 40,
+        );
+        const textHeight = splitDedication.length * 9;
+        doc.text(
+            splitDedication,
+            pageWidth / 2,
+            pageHeight / 2 - textHeight / 2,
+            { align: 'center' },
+        );
+        drawFooter(doc, pageWidth, pageHeight, 'Dedicatoria');
+    }
+
+    // --- STORY PAGES ---
+    for (let idx = 0; idx < storyPages.length; idx++) {
+        const page = storyPages[idx];
+        const pageNumber = idx + 1;
+        onProgress?.(`Preparando página ${pageNumber} de ${storyPages.length}...`);
+        doc.addPage();
+        drawFrame(doc, pageWidth, pageHeight, margin, contentWidth);
+
+        let currentY = margin + 6;
+
+        // Page illustration (4:3)
+        const pageUrl =
+            page.imageUrl ??
+            legacyImage(page.pageNumber, idx) ??
+            getChapterImage(scenery, pageNumber);
+        const pageImage = await resolveImage(pageUrl);
+        const imgWidth = contentWidth;
+        const imgHeight = (imgWidth * 3) / 4;
+
+        if (pageImage) {
+            doc.addImage(
+                pageImage.data,
+                pageImage.format,
+                margin,
+                currentY,
+                imgWidth,
+                imgHeight,
+            );
+            doc.setDrawColor(...GOLD);
+            doc.setLineWidth(0.6);
+            doc.rect(margin, currentY, imgWidth, imgHeight);
+        } else {
+            doc.setFillColor(...SOFT_GOLD);
+            doc.roundedRect(margin, currentY, imgWidth, imgHeight, 3, 3, 'F');
+            doc.setFont('times', 'italic');
+            doc.setFontSize(16);
+            doc.setTextColor(120, 98, 66);
+            doc.text(
+                `Página ${pageNumber}`,
+                pageWidth / 2,
+                currentY + imgHeight / 2,
+                { align: 'center' },
+            );
+        }
+        currentY += imgHeight + 8;
+
+        // Running title
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8);
+        doc.setTextColor(150, 125, 88);
+        doc.text(title.toUpperCase(), pageWidth / 2, 15, {
+            align: 'center',
+            maxWidth: contentWidth,
         });
 
-        const pageWidth = doc.internal.pageSize.getWidth();
-        const pageHeight = doc.internal.pageSize.getHeight();
-        const margin = 20;
-        const contentWidth = pageWidth - (margin * 2);
+        // Body text
+        doc.setFont('times', 'normal');
+        doc.setFontSize(12);
+        doc.setTextColor(...INK);
+        const bodyLines = doc.splitTextToSize(
+            stripMarkdown(page.content).trim(),
+            contentWidth,
+        );
+        const lineHeight = 6.2;
+        const bottomLimit = pageHeight - margin - 6;
 
-        // Imagen de Portada (local, sin IA)
-        try {
-            // Check if we have a cover image (index 0)
-            let finalCoverData = images[0] || getRandomImage(scenery);
-
-            if (finalCoverData.startsWith('http')) {
-                finalCoverData = await loadImage(finalCoverData);
+        for (const line of bodyLines) {
+            if (currentY > bottomLimit) {
+                doc.addPage();
+                drawFrame(doc, pageWidth, pageHeight, margin, contentWidth);
+                doc.setFont('helvetica', 'bold');
+                doc.setFontSize(8);
+                doc.setTextColor(150, 125, 88);
+                doc.text(title.toUpperCase(), pageWidth / 2, 15, {
+                    align: 'center',
+                    maxWidth: contentWidth,
+                });
+                currentY = margin + 4;
+                doc.setFont('times', 'normal');
+                doc.setFontSize(12);
+                doc.setTextColor(...INK);
             }
-
-            const imgWidth = 120;
-            const imgHeight = 120;
-            doc.addImage(finalCoverData, 'PNG', (pageWidth - imgWidth) / 2, 70, imgWidth, imgHeight);
-        } catch (e) {
-            console.warn('Could not load cover image', e);
+            doc.text(line, margin, currentY);
+            currentY += lineHeight;
         }
 
-        // Metadatos
-        doc.setFontSize(14);
-        doc.setTextColor(200, 200, 200);
-        const metadataY = 210;
-        doc.text(`Protagonista: ${protagonist}`, pageWidth / 2, metadataY, { align: 'center' });
-        doc.text(`Escenario: ${scenery}`, pageWidth / 2, metadataY + 10, { align: 'center' });
-        doc.text(`Misión: ${mission}`, pageWidth / 2, metadataY + 20, { align: 'center' });
-        doc.text(`Estilo: ${style}`, pageWidth / 2, metadataY + 30, { align: 'center' });
-
-        // Footer
-        doc.setFontSize(10);
-        doc.setTextColor(150, 150, 150);
-        doc.text("Generado con FUTURAR - Sistema de Acceso Universal", pageWidth / 2, pageHeight - 20, { align: 'center' });
-        doc.text(new Date().toLocaleDateString('es-ES'), pageWidth / 2, pageHeight - 15, { align: 'center' });
-
-        // --- DEDICATORIA (INICIO) ---
-        if (dedication && dedication.position === 'start') {
-            onProgress?.('Añadiendo dedicatoria...');
-            doc.addPage();
-            doc.setFillColor(255, 255, 255);
-            doc.rect(0, 0, pageWidth, pageHeight, 'F');
-
-            // Marco simple
-            doc.setDrawColor(200, 180, 140);
-            doc.setLineWidth(1);
-            doc.rect(margin, margin, contentWidth, pageHeight - (margin * 2));
-
-            doc.setFont("times", "italic");
-            doc.setFontSize(16);
-            doc.setTextColor(50, 50, 50);
-
-            const splitDedication = doc.splitTextToSize(dedication.text, contentWidth - 40);
-            const textHeight = splitDedication.length * 10;
-
-            doc.text(splitDedication, pageWidth / 2, pageHeight / 2 - textHeight / 2, { align: 'center' });
-        }
-
-        // Footer
-        doc.setFontSize(10);
-        doc.setTextColor(150, 150, 150);
-        doc.text("Generado con FUTURAR - Sistema de Acceso Universal", pageWidth / 2, pageHeight - 20, { align: 'center' });
-        doc.text(new Date().toLocaleDateString('es-ES'), pageWidth / 2, pageHeight - 15, { align: 'center' });
-
-        // --- CAPÍTULOS ---
-        const cleanContent = stripMarkdown(content);
-        const chapterSections = cleanContent.split(/CAPÍTULO \d+[:]?\s?/i).filter(s => s.trim().length > 20);
-        const chapterTitles = cleanContent.match(/CAPÍTULO \d+[:]?\s?[^\n]*/gi) || [];
-
-        for (let idx = 0; idx < chapterSections.length; idx++) {
-            const section = chapterSections[idx];
-            const chapterNum = idx + 1;
-
-            onProgress?.(`Preparando capítulo ${chapterNum}...`);
-            doc.addPage();
-
-            // Fondo página
-            doc.setFillColor(252, 252, 248);
-            doc.rect(0, 0, pageWidth, pageHeight, 'F');
-
-            // Marco decorativo
-            doc.setDrawColor(200, 180, 140);
-            doc.setLineWidth(0.3);
-            doc.rect(margin - 5, margin - 5, contentWidth + 10, pageHeight - (margin * 2) + 10);
-
-            let currentY = 30;
-
-            // Imagen de capítulo (local, sin IA)
-            try {
-                let finalImgData = images[chapterNum] || getChapterImage(scenery, chapterNum);
-
-                if (finalImgData.startsWith('http')) {
-                    finalImgData = await loadImage(finalImgData);
-                }
-
-                const imgW = contentWidth;
-                const imgH = 100;
-                doc.addImage(finalImgData, 'PNG', margin, currentY, imgW, imgH);
-
-                doc.setDrawColor(150, 130, 100);
-                doc.setLineWidth(0.5);
-                doc.rect(margin, currentY, imgW, imgH);
-
-                currentY += imgH + 15;
-            } catch (e) {
-                console.warn(`Could not load image for chapter ${idx + 1}`, e);
-                currentY += 10;
-            }
-
-            // Título del capítulo
-            const fullTitle = (chapterTitles[idx] || `CAPÍTULO ${idx + 1}`).toUpperCase();
-            doc.setFont("helvetica", "bold");
-            doc.setFontSize(18);
-            doc.setTextColor(100, 70, 0);
-
-            const wrappedTitle = doc.splitTextToSize(fullTitle, contentWidth);
-            doc.text(wrappedTitle, pageWidth / 2, currentY, { align: 'center' });
-            currentY += (wrappedTitle.length * 8) + 5;
-
-            // Línea separadora
-            doc.setDrawColor(250, 204, 21);
-            doc.setLineWidth(0.5);
-            doc.line(pageWidth / 2 - 25, currentY, pageWidth / 2 + 25, currentY);
-            currentY += 15;
-
-            // Contenido Texto
-            doc.setFont("times", "normal");
-            doc.setFontSize(11);
-            doc.setTextColor(30, 30, 30);
-            const bodyLines = doc.splitTextToSize(section.trim(), contentWidth);
-
-            bodyLines.forEach((line: string) => {
-                if (currentY > pageHeight - margin - 15) {
-                    doc.addPage();
-                    doc.setFillColor(252, 252, 248);
-                    doc.rect(0, 0, pageWidth, pageHeight, 'F');
-
-                    doc.setDrawColor(200, 180, 140);
-                    doc.setLineWidth(0.3);
-                    doc.rect(margin - 5, margin - 5, contentWidth + 10, pageHeight - (margin * 2) + 10);
-
-                    doc.setFont("helvetica", "bold");
-                    doc.setFontSize(8);
-                    doc.setTextColor(150, 130, 100);
-                    doc.text(title.toUpperCase(), pageWidth / 2, 15, { align: 'center' });
-
-                    currentY = 30;
-                    doc.setFont("times", "normal");
-                    doc.setFontSize(11);
-                    doc.setTextColor(30, 30, 30);
-                }
-                doc.text(line, margin, currentY);
-                currentY += 6;
-            });
-
-            // Número de página
-            doc.setFontSize(10);
-            doc.setTextColor(150, 130, 100);
-            doc.text(`${idx + 2}`, pageWidth / 2, pageHeight - 10, { align: 'center' });
-        }
-
-        // --- DEDICATORIA (FINAL) ---
-        if (dedication && dedication.position === 'end') {
-            doc.addPage();
-            doc.setFillColor(255, 255, 255);
-            doc.rect(0, 0, pageWidth, pageHeight, 'F');
-
-            // Marco simple
-            doc.setDrawColor(200, 180, 140);
-            doc.setLineWidth(1);
-            doc.rect(margin, margin, contentWidth, pageHeight - (margin * 2));
-
-            doc.setFont("times", "italic");
-            doc.setFontSize(16);
-            doc.setTextColor(50, 50, 50);
-
-            const splitDedication = doc.splitTextToSize(dedication.text, contentWidth - 40);
-            const textHeight = splitDedication.length * 10;
-
-            doc.text(splitDedication, pageWidth / 2, pageHeight / 2 - textHeight / 2, { align: 'center' });
-        }
-
-        // Guardar PDF
-        const fileName = `${protagonist.replace(/\s+/g, '_')}_en_${scenery.replace(/\s+/g, '_')}.pdf`;
-        doc.save(fileName);
-
-    } catch (error) {
-        console.error('Error generating PDF:', error);
-        throw error;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(9);
+        doc.setTextColor(140, 120, 90);
+        doc.text(
+            `Página ${pageNumber} de ${storyPages.length}`,
+            pageWidth / 2,
+            pageHeight - FOOTER_OFFSET,
+            { align: 'center' },
+        );
     }
+
+    // --- DEDICATION (END) ---
+    if (dedication && dedication.position === 'end') {
+        doc.addPage();
+        drawFrame(doc, pageWidth, pageHeight, margin, contentWidth);
+        doc.setFont('times', 'italic');
+        doc.setFontSize(18);
+        doc.setTextColor(...INK);
+        const splitDedication = doc.splitTextToSize(
+            dedication.text,
+            contentWidth - 40,
+        );
+        const textHeight = splitDedication.length * 9;
+        doc.text(
+            splitDedication,
+            pageWidth / 2,
+            pageHeight / 2 - textHeight / 2,
+            { align: 'center' },
+        );
+        drawFooter(doc, pageWidth, pageHeight, 'Dedicatoria');
+    }
+
+    const safeFileName = `${protagonist}_en_${scenery}`
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '');
+    doc.save(`${safeFileName || 'cuento'}.pdf`);
 };

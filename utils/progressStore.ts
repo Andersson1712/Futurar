@@ -1,3 +1,6 @@
+import { normalizeStoryPages } from './bookPages';
+import type { StoryPage } from '../types';
+
 export const PROGRESS_STORAGE_KEY = 'futurar_progress_v1';
 
 export interface ProgressConfig {
@@ -9,6 +12,7 @@ export interface ProgressConfig {
   title?: string;
   content?: string;
   imageUrl?: string;
+  pages?: StoryPage[];
   type: 'story' | 'design' | 'presentation' | 'communication';
 }
 
@@ -63,6 +67,10 @@ function normalizeStep(value: unknown): string | undefined {
 function normalizeConfig(value: unknown): ProgressConfig | undefined {
   if (!isRecord(value)) return undefined;
 
+  const pages = Array.isArray(value.pages)
+    ? normalizeStoryPages(value.pages as StoryPage[])
+    : [];
+
   return {
     id: asString(value.id),
     protagonist: asString(value.protagonist) ?? '',
@@ -72,7 +80,15 @@ function normalizeConfig(value: unknown): ProgressConfig | undefined {
     title: asString(value.title),
     content: asString(value.content),
     imageUrl: asString(value.imageUrl),
-    type: value.type === 'design' ? 'design' : 'story',
+    ...(pages.length > 0 ? { pages } : {}),
+    type:
+      value.type === 'design'
+        ? 'design'
+        : value.type === 'presentation'
+          ? 'presentation'
+          : value.type === 'communication'
+            ? 'communication'
+            : 'story',
   };
 }
 
