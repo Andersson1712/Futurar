@@ -163,7 +163,11 @@ describe('a11y (SPEC-016)', () => {
       </ScanSettingsProvider>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /PDF/i }));
+    fireEvent.pointerDown(screen.getByRole('button', { name: /PDF/i }));
+    const choiceDialog = await screen.findByRole('dialog', { name: 'Descargar PDF' });
+    await expectNoA11yViolations(choiceDialog);
+
+    fireEvent.click(screen.getByText(t('reader.pdfDedicatedOption')));
     await screen.findByRole('dialog', { name: 'Agregar Dedicatoria' });
     expect(
       screen.getByText(t('reader.dedicationPrivacy')),

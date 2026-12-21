@@ -46,7 +46,7 @@ import {
 } from '../services/backendCommunications';
 import { buildOptionPages, nextPageIndex } from '../utils/optionPages';
 import type { Student, StudentSettings, Story } from '../types/database';
-import type { ScanOption } from '../types';
+import type { ScanOption, StoryPage } from '../types';
 
 // SPEC-023B: synthetic scan target that advances to the next options page.
 const MORE_OPTIONS_ID = '__more_options__';
@@ -69,6 +69,7 @@ interface StoryConfig {
     title?: string;
     content?: string;
     imageUrl?: string;
+    pages?: StoryPage[];
     type: 'story' | 'design' | 'presentation' | 'communication';
     dedication?: string;
     dedicationPosition?: 'start' | 'end';
@@ -339,6 +340,7 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
                     title: progress.config.title,
                     content: progress.config.content,
                     imageUrl: progress.config.imageUrl,
+                    pages: progress.config.pages,
                     type: progress.config.type,
                 };
 
@@ -820,7 +822,7 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
         setInitialScrollTop(0);
         setStep('PROFILE');
         setCurrentStudent(null);
-        setConfig({ protagonist: '', scenery: '', mission: '', style: '', type: 'story' });
+        setConfig({ protagonist: '', scenery: '', mission: '', style: '', type: 'story', pages: undefined });
         setDesignInput({ occasion: '', occasionLabel: '', message: '', style: '' });
         setPresentationInput({ topic: '', slideCount: 0, slideCountLabel: '', style: '' });
         setCommunicationInput({ kind: '', kindLabel: '', topic: '', cellCount: 0, cellCountLabel: '', style: '' });
@@ -836,7 +838,7 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
     const handleBackToMenu = () => {
         handleStopSpeaking();
         setStep('MENU');
-        setConfig({ protagonist: '', scenery: '', mission: '', style: '', type: 'story' });
+        setConfig({ protagonist: '', scenery: '', mission: '', style: '', type: 'story', pages: undefined });
         setDesignInput({ occasion: '', occasionLabel: '', message: '', style: '' });
         setPresentationInput({ topic: '', slideCount: 0, slideCountLabel: '', style: '' });
         setCommunicationInput({ kind: '', kindLabel: '', topic: '', cellCount: 0, cellCountLabel: '', style: '' });
@@ -857,7 +859,7 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
         viewerProgressRef.current = undefined;
         setInitialScrollTop(0);
         setStep('SELECT_PROTAGONIST');
-        setConfig(prev => ({ ...prev, id: undefined, protagonist: '', scenery: '', mission: '', style: '', content: '', title: '' }));
+        setConfig(prev => ({ ...prev, id: undefined, protagonist: '', scenery: '', mission: '', style: '', content: '', title: '', pages: undefined, imageUrl: undefined }));
     };
 
     // Real generation through the Nest backend (SPEC-009).
@@ -924,6 +926,7 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
                     title: story.title,
                     content: story.content ?? '',
                     imageUrl: story.image_url ?? undefined,
+                    pages: story.pages,
                     type: 'story',
                 });
                 setGenerationProgress({
@@ -1379,7 +1382,7 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
     if (step === 'STORY_DETAILS' && config.content) {
         // Reconstruct Story object from config
         const currentStory: any = {
-            id: 'temp', // Not needed for display
+            id: config.id ?? 'temp',
             title: config.title || '',
             content: config.content,
             protagonist: config.protagonist,
@@ -1387,6 +1390,7 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
             mission: config.mission,
             style: config.style,
             image_url: config.imageUrl || null,
+            pages: config.pages,
             student_id: currentStudent?.id || '',
             type: config.type,
             dedication_to: config.dedication ?? null,
@@ -1396,27 +1400,32 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
         };
 
         return kioskFrame(
-            <div className="mx-auto w-full max-w-5xl p-4 md:p-6">
-                <StoryDetails
-                    story={currentStory}
-                    persisted={Boolean(config.id)}
-                    bookId={config.type === 'story' ? config.id : undefined}
-                    designId={config.type === 'design' ? config.id : undefined}
-                    onBack={() => {
-                        setStep('LIBRARY');
-                        speakWithState("Volviendo a la biblioteca");
-                    }}
-                    onRead={() => {
-                        setStep('RESULT_VIEW');
-                        speakWithState("Disfruta tu lectura");
-                    }}
-                    onGoMenu={() => {
-                        setStep('MENU');
-                        speakWithState("Menú principal");
-                    }}
-                    voiceEnabled={voiceEnabled}
-                />
-            </div>,
+            <StoryDetails
+                story={currentStory}
+                persisted={Boolean(config.id)}
+                bookId={config.type === 'story' ? config.id : undefined}
+                designId={config.type === 'design' ? config.id : undefined}
+                studentId={currentStudent?.id}
+                onBack={() => {
+                    setStep('LIBRARY');
+                    speakWithState("Volviendo a la biblioteca");
+                }}
+                onRead={() => {
+                    setStep('RESULT_VIEW');
+                    speakWithState("Disfruta tu lectura");
+                }}
+                onGoMenu={() => {
+                    setStep('MENU');
+                    speakWithState("Menú principal");
+                }}
+                voiceEnabled={voiceEnabled}
+                scanInterval={scanInterval}
+                soundEnabled={soundEnabled}
+                isPaused={scanningPaused}
+                columns={columnsCount}
+                studentName={currentStudent?.name}
+                studentIcon={currentStudent?.avatar_icon || 'person'}
+            />,
         );
     }
 
@@ -1427,6 +1436,7 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
                 <StoryReader
                     title={config.title || `Las Aventuras de ${config.protagonist}`}
                     content={config.content}
+                    pages={config.pages}
                     protagonist={config.protagonist}
                     scenery={config.scenery}
                     mission={config.mission}
@@ -1491,6 +1501,7 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
                 title: story.title,
                 content: story.content || '',
                 imageUrl: story.image_url || undefined,
+                pages: story.pages,
                 type: (story.type as 'story' | 'design' | 'presentation' | 'communication') || 'story',
                 dedication: story.dedication_to ?? undefined,
                 dedicationPosition:

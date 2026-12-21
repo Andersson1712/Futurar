@@ -23,7 +23,7 @@ export const BOOK_LIMITS = {
   maxTitleChars: 120,
   maxDedicationChars: 200,
   maxPageChars: 2000,
-  maxImagePromptChars: 300,
+  maxImagePromptChars: 500,
   maxTotalChars: 20_000,
 } as const;
 
@@ -67,10 +67,10 @@ class GeneratedPagePayloadDto {
   @MaxLength(BOOK_LIMITS.maxPageChars)
   content!: string;
 
-  @IsOptional()
   @IsString()
+  @IsNotEmpty()
   @MaxLength(BOOK_LIMITS.maxImagePromptChars)
-  imagePrompt?: string;
+  imagePrompt!: string;
 }
 
 class GeneratedBookPayloadDto {
@@ -115,6 +115,10 @@ export class BookOutputValidator {
     });
 
     if (errors.length > 0) {
+      throw invalidOutput();
+    }
+
+    if (dto.pages.some((page) => page.imagePrompt.trim().length === 0)) {
       throw invalidOutput();
     }
 

@@ -69,10 +69,12 @@ const VALID_BOOK_TEXT = JSON.stringify({
     {
       pageNumber: 1,
       content: 'Habia una vez un dragon curioso que vivia en un bosque magico.',
+      imagePrompt: 'A curious little dragon in a magical forest',
     },
     {
       pageNumber: 2,
       content: 'El dragon encontro la estrella perdida y la devolvio al cielo.',
+      imagePrompt: 'The little dragon returns the lost star to the sky',
     },
   ],
 });
