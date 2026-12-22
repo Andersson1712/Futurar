@@ -188,11 +188,11 @@ const TeacherPanel: React.FC<TeacherPanelProps> = ({ onSwitchToStudent }) => {
     }
 
     return (
-        <div className="min-h-[100dvh] bg-background-dark text-white font-display">
+        <div className="teacher-shell min-h-[100dvh] bg-background-dark text-white font-display">
             {/* Header */}
-            <header className="bg-surface-dark border-b border-border-accent px-6 py-4">
-                <div className="max-w-7xl mx-auto flex items-center justify-between">
-                    <div className="flex items-center gap-4">
+            <header className="teacher-header bg-surface-dark border-b border-border-accent px-6 py-4">
+                <div className="teacher-header-inner max-w-7xl mx-auto flex items-center justify-between">
+                    <div className="flex min-w-0 items-center gap-4">
                         <div className="size-10 bg-primary/20 text-primary flex items-center justify-center rounded-xl">
                             <span className="material-symbols-outlined">rocket</span>
                         </div>
@@ -202,7 +202,7 @@ const TeacherPanel: React.FC<TeacherPanelProps> = ({ onSwitchToStudent }) => {
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-3">
+                    <div className="teacher-header-actions flex items-center gap-3">
                         <button
                             onClick={() => setShowConfig(true)}
                             className="p-2 min-w-11 min-h-11 hover:bg-white/10 rounded-lg text-gray-400 hover:text-white transition-colors"
@@ -222,9 +222,9 @@ const TeacherPanel: React.FC<TeacherPanelProps> = ({ onSwitchToStudent }) => {
                 </div>
             </header>
 
-            <div className="max-w-7xl mx-auto p-6">
+            <div className="teacher-content max-w-7xl mx-auto p-6">
                 {/* Tabs */}
-                <div className="flex gap-2 mb-6">
+                <div className="tabs-scroll flex gap-2 mb-6">
                     <button
                         onClick={() => setActiveTab('students')}
                         className={`px-6 py-3 rounded-xl font-bold transition-colors ${activeTab === 'students'
@@ -273,7 +273,7 @@ const TeacherPanel: React.FC<TeacherPanelProps> = ({ onSwitchToStudent }) => {
                 {activeTab === 'models' && <AiModelPanel />}
 
                 {activeTab === 'stats' && (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+                    <div className="teacher-grid teacher-stats-grid grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
                         <div className="bg-surface-dark rounded-2xl p-6 border border-border-accent">
                             <div className="flex items-center gap-4">
                                 <span className="material-symbols-outlined text-4xl text-blue-400">group</span>
@@ -298,8 +298,8 @@ const TeacherPanel: React.FC<TeacherPanelProps> = ({ onSwitchToStudent }) => {
 
                 {activeTab === 'students' && (
                     <>
-                        <div className="flex justify-between items-center mb-6">
-                            <h2 className="text-2xl font-bold">
+                        <div className="flex flex-wrap justify-between items-center gap-3 mb-6">
+                            <h2 className="text-2xl font-bold break-words">
                                 {students.length} Estudiantes
                             </h2>
                             <button
@@ -314,7 +314,7 @@ const TeacherPanel: React.FC<TeacherPanelProps> = ({ onSwitchToStudent }) => {
                         {isLoading ? (
                             <div className="flex justify-center py-20"><span className="material-symbols-outlined animate-spin text-4xl">progress_activity</span></div>
                         ) : (
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                            <div className="teacher-grid teacher-students-grid grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                 {students.map(student => (
                                     <div
                                         key={student.id}
@@ -326,8 +326,8 @@ const TeacherPanel: React.FC<TeacherPanelProps> = ({ onSwitchToStudent }) => {
                                                 <div className="size-12 rounded-full bg-primary/20 flex items-center justify-center text-primary">
                                                     <span className="material-symbols-outlined text-2xl">{student.avatar_icon || 'face'}</span>
                                                 </div>
-                                                <div>
-                                                    <h3 className="font-bold text-lg">{student.name}</h3>
+                                                <div className="min-w-0">
+                                                    <h3 className="font-bold text-lg break-words">{student.name}</h3>
                                                     <div className="flex gap-2 text-xs text-gray-400 mt-1">
                                                         <span>{student.age || '?'} años</span>
                                                         <span>•</span>

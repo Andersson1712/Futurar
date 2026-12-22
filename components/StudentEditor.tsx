@@ -164,7 +164,7 @@ const ElementSection: React.FC<ElementSectionProps> = ({
 
     return (
         <div className="bg-background-dark rounded-xl p-4 border border-border-accent">
-            <div className="flex items-center justify-between mb-4">
+            <div className="element-card-header flex items-center justify-between mb-4">
                 {/* h2 under the page h1: axe heading-order stays clean. */}
                 <h2 className="font-bold text-lg flex items-center gap-2">
                     <span className="material-symbols-outlined text-primary">
@@ -244,6 +244,7 @@ const ElementSection: React.FC<ElementSectionProps> = ({
                             <button
                                 type="button"
                                 aria-label={`${element.label}: ${element.isEnabled ? t('editor.disable') : t('editor.enable')}`}
+                                aria-pressed={element.isEnabled}
                                 onClick={() => {
                                     if (!canEnable(element)) {
                                         alert(
@@ -255,11 +256,13 @@ const ElementSection: React.FC<ElementSectionProps> = ({
                                     }
                                     onToggle(element.id, !element.isEnabled);
                                 }}
-                                className={`relative w-12 h-6 rounded-full transition-colors ${element.isEnabled ? 'bg-primary' : 'bg-gray-600'
-                                    }`}
+                                className="flex min-h-11 min-w-11 items-center justify-center"
                             >
-                                <div className={`absolute top-0.5 w-5 h-5 bg-white rounded-full transition-transform ${element.isEnabled ? 'translate-x-6' : 'translate-x-0.5'
+                                <span className={`relative block w-12 h-6 rounded-full transition-colors ${element.isEnabled ? 'bg-primary' : 'bg-gray-600'
+                                    }`}>
+                                    <span className={`absolute top-0.5 left-0 w-5 h-5 bg-white rounded-full transition-transform ${element.isEnabled ? 'translate-x-6' : 'translate-x-0.5'
                                     }`} />
+                                </span>
                             </button>
                             {/* Delete button */}
                             <button
@@ -269,7 +272,7 @@ const ElementSection: React.FC<ElementSectionProps> = ({
                                         onDelete(element.id);
                                     }
                                 }}
-                                className="p-1.5 hover:bg-red-500/20 rounded-lg text-red-400 hover:text-red-300 transition-colors"
+                                className="flex min-h-11 min-w-11 items-center justify-center p-1.5 hover:bg-red-500/20 rounded-lg text-red-400 hover:text-red-300 transition-colors"
                             >
                                 <span className="material-symbols-outlined text-sm">delete</span>
                             </button>
@@ -284,7 +287,7 @@ const ElementSection: React.FC<ElementSectionProps> = ({
 
             {/* Add new element */}
             {showAddForm ? (
-                <div className="flex gap-2">
+                <div className="element-add-form flex gap-2">
                     <input
                         type="text"
                         value={newLabel}
@@ -300,14 +303,14 @@ const ElementSection: React.FC<ElementSectionProps> = ({
                     <button
                         type="button"
                         onClick={handleAdd}
-                        className="px-4 py-2 bg-primary hover:bg-primary/80 rounded-lg font-bold transition-colors"
+                        className="min-h-11 px-4 py-2 bg-primary hover:bg-primary/80 rounded-lg font-bold transition-colors"
                     >
                         Agregar
                     </button>
                     <button
                         type="button"
                         onClick={() => setShowAddForm(false)}
-                        className="px-4 py-2 bg-white/10 hover:bg-white/20 rounded-lg transition-colors"
+                        className="min-h-11 px-4 py-2 bg-white/10 hover:bg-white/20 rounded-lg transition-colors"
                     >
                         Cancelar
                     </button>
@@ -316,7 +319,7 @@ const ElementSection: React.FC<ElementSectionProps> = ({
                 <button
                     type="button"
                     onClick={() => setShowAddForm(true)}
-                    className="w-full py-2 border-2 border-dashed border-white/20 hover:border-primary/50 rounded-lg text-gray-400 hover:text-primary flex items-center justify-center gap-2 transition-colors"
+                    className="min-h-11 w-full py-2 border-2 border-dashed border-white/20 hover:border-primary/50 rounded-lg text-gray-400 hover:text-primary flex items-center justify-center gap-2 transition-colors"
                 >
                     <span className="material-symbols-outlined">add</span>
                     Agregar nuevo
@@ -600,23 +603,23 @@ const StudentEditor: React.FC<StudentEditorProps> = ({
     };
 
     return (
-        <div className="min-h-[100dvh] bg-background-dark text-white p-6 flex flex-col">
-            <div className="w-full max-w-4xl mx-auto flex flex-col flex-1 min-h-0">
+        <div className="editor-shell min-h-[100dvh] bg-background-dark text-white p-6 flex flex-col">
+            <div className="editor-container w-full max-w-4xl mx-auto flex flex-col flex-1 min-h-0 min-w-0">
                 {/* Header */}
-                <div className="flex items-center gap-4 mb-4">
+                <div className="editor-header flex items-center gap-4 mb-4">
                     <button
                         onClick={onCancel}
                         className="p-2 min-w-11 min-h-11 hover:bg-white/10 rounded-lg transition-colors"
                     >
                         <span className="material-symbols-outlined">arrow_back</span>
                     </button>
-                    <h1 className="text-3xl font-black">
+                    <h1 className="text-2xl font-black md:text-3xl break-words">
                         {student ? 'Editar Estudiante' : 'Nuevo Estudiante'}
                     </h1>
                 </div>
 
                 {/* Tabs */}
-                <div className="flex gap-4 mb-6 border-b border-white/10 overflow-x-auto">
+                <div className="tabs-scroll flex gap-4 mb-6 border-b border-white/10 overflow-x-auto">
                     <button
                         onClick={() => setActiveTab('profile')}
                         className={`px-4 py-3 font-bold border-b-2 transition-colors whitespace-nowrap ${activeTab === 'profile'
@@ -661,7 +664,7 @@ const StudentEditor: React.FC<StudentEditorProps> = ({
                     )}
                 </div>
 
-                <form onSubmit={handleSubmit} className="bg-surface-dark rounded-2xl p-8 border border-border-accent flex-1 flex flex-col">
+                <form onSubmit={handleSubmit} className="editor-form bg-surface-dark rounded-2xl p-8 border border-border-accent flex-1 flex flex-col min-w-0">
 
                     {activeTab === 'profile' && (
                         <div className="animate-fade-in flex-1 overflow-y-auto">
@@ -687,7 +690,7 @@ const StudentEditor: React.FC<StudentEditorProps> = ({
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                            <div className="editor-grid-2 grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
                                 {/* Nombre */}
                                 <div>
                                     <label className="block text-sm font-medium text-gray-400 mb-2">
@@ -778,7 +781,7 @@ const StudentEditor: React.FC<StudentEditorProps> = ({
                                     <span className="material-symbols-outlined text-primary">speed</span>
                                     Velocidad de Barrido (Escaneo)
                                 </label>
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div className="editor-grid-3 grid grid-cols-1 md:grid-cols-3 gap-4">
                                     {[
                                         { label: 'Lento (5s)', value: 5000 },
                                         { label: 'Normal (3s)', value: 3000 },
@@ -876,7 +879,7 @@ const StudentEditor: React.FC<StudentEditorProps> = ({
                                     <span className="material-symbols-outlined text-primary">touch_app</span>
                                     Modo de entrada
                                 </label>
-                                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                                <div className="editor-grid-4 grid grid-cols-2 md:grid-cols-4 gap-3">
                                     {[
                                         { value: 'scan', label: 'Barrido' },
                                         { value: 'switch', label: 'Pulsador' },
@@ -1158,7 +1161,7 @@ const StudentEditor: React.FC<StudentEditorProps> = ({
                                         ? t('editor.contacts')
                                         : t('editor.contactAdd')}
                                 </h3>
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div className="editor-grid-3 grid grid-cols-1 md:grid-cols-3 gap-4">
                                     <div>
                                         <label className="block text-sm font-medium text-gray-400 mb-2">
                                             {t('editor.contactName')} *
@@ -1275,7 +1278,8 @@ const StudentEditor: React.FC<StudentEditorProps> = ({
                         </div>
                     )}
 
-                    {/* Footer Actions */}                    <div className="flex gap-4 mt-8 pt-6 border-t border-border-accent">
+                    {/* Footer Actions */}
+                    <div className="editor-actions flex gap-4 mt-8 pt-6 border-t border-border-accent">
                         <button
                             type="button"
                             onClick={onCancel}
