@@ -179,6 +179,10 @@ describe('StudentApp public entry (SPEC-024)', () => {
     fireEvent.pointerDown(optionContaining('Una estrella'));
     await screen.findByText(t('wizard.styleTitle'));
     fireEvent.pointerDown(optionContaining('Acuarela'));
+    await screen.findByText(t('wizard.bookOptionsTitle'));
+    fireEvent.pointerDown(
+      screen.getByRole('button', { name: t('wizard.createBook') }),
+    );
 
     await screen.findByText(t('wizard.generatingTitle'));
 

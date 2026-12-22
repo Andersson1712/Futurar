@@ -12,15 +12,17 @@ import request from 'supertest';
 import type { App } from 'supertest/types';
 import { BOOK_REPOSITORY } from '../src/books/book.repository';
 import type { BookRepository } from '../src/books/book.repository';
+import { JOB_REPOSITORY } from '../src/jobs/job.repository';
+import type { JobRepository } from '../src/jobs/job.repository';
 import { CORRELATION_ID_HEADER } from '../src/observability/correlation-id';
 import {
   E2E_CORRELATION_ID,
   E2E_TEST_TOKEN,
   E2E_TEST_USER_ID,
-  VALID_BOOK_TITLE,
   VALID_DESIGN_BODY,
   VALID_DESIGN_TITLE,
   VALID_GENERATE_BODY,
+  buildValidBookText,
   closeAiE2ETestApp,
   createAiE2ETestApp,
 } from './test-app';
@@ -63,21 +65,7 @@ function imageResponse(): Response {
   );
 }
 
-const VALID_BOOK_TEXT = JSON.stringify({
-  title: VALID_BOOK_TITLE,
-  pages: [
-    {
-      pageNumber: 1,
-      content: 'Habia una vez un dragon curioso que vivia en un bosque magico.',
-      imagePrompt: 'A curious little dragon in a magical forest',
-    },
-    {
-      pageNumber: 2,
-      content: 'El dragon encontro la estrella perdida y la devolvio al cielo.',
-      imagePrompt: 'The little dragon returns the lost star to the sky',
-    },
-  ],
-});
+const VALID_BOOK_TEXT = buildValidBookText({ pages: 5 });
 
 const VALID_FLYER_TEXT = JSON.stringify({
   title: VALID_DESIGN_TITLE,
@@ -94,12 +82,14 @@ function mockFetch(handler: (url: string) => Response): jest.Mock {
 describe('AI OpenRouter E2E (SPEC-033, mocked HTTP)', () => {
   let app: INestApplication<App>;
   let books: BookRepository;
+  let jobs: JobRepository;
   let fetchMock: jest.Mock;
 
   beforeAll(async () => {
     const context = await createAiE2ETestApp({ openRouterEnabled: true });
     app = context.app;
     books = app.get(BOOK_REPOSITORY);
+    jobs = app.get(JOB_REPOSITORY);
   }, 60_000);
 
   beforeEach(() => {
@@ -166,14 +156,20 @@ describe('AI OpenRouter E2E (SPEC-033, mocked HTTP)', () => {
       provider: { require_parameters: true },
     });
 
-    const stored = await books.findById(
-      await pollBookId(createdBody.jobId),
-      E2E_TEST_USER_ID,
-    );
+    const bookId = await pollBookId(createdBody.jobId);
+    const stored = await books.findById(bookId, E2E_TEST_USER_ID);
     expect(stored?.version.audit.model).toBe(TEXT_MODEL);
-    expect(
-      (stored?.version.audit as unknown as { costUsd?: number })?.costUsd,
-    ).toBeCloseTo(BOOK_COST_USD, 6);
+    expect(stored?.version.audit.costUsd).toBeCloseTo(BOOK_COST_USD, 6);
+    expect(stored?.version.audit.inputTokens).toBe(100);
+    expect(stored?.version.audit.outputTokens).toBe(200);
+
+    const job = await jobs.findById(createdBody.jobId);
+    expect(job).toMatchObject({
+      status: 'completed',
+      inputTokens: 100,
+      outputTokens: 200,
+    });
+    expect(job?.costUsd).toBeCloseTo(BOOK_COST_USD, 6);
   });
 
   it('033-5 runs design generation with OpenRouter text and image', async () => {

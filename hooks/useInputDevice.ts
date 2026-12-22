@@ -72,12 +72,12 @@ export const useInputDevice = ({
     }, [enabled]);
 
     // Manejar eventos del dispositivo HID
-    const handleHIDInput = useCallback((event: HIDInputReportEvent) => {
+    const handleHIDInput = useCallback((event: Event) => {
         if (!enabled) return;
 
         // Los dispositivos HID envían datos en event.data
         // Cualquier entrada del dispositivo activa la selección
-        const data = event.data;
+        const data = (event as HIDInputReportEvent).data;
 
         // Verificar si hay algún byte activo (botón presionado)
         for (let i = 0; i < data.byteLength; i++) {

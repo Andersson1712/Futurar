@@ -38,7 +38,7 @@ const stripMarkdown = (text: string): string => {
 const loadImage = (url: string): Promise<string> => {
     return new Promise((resolve, reject) => {
         const img = new Image();
-        img.crossOrigin = 'Anonymous';
+        img.crossOrigin = 'anonymous';
         img.src = url;
         img.onload = () => {
             const canvas = document.createElement('canvas');

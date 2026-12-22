@@ -179,6 +179,76 @@ describe('InMemoryBookRepository', () => {
     expect(cleared?.dedication).toBeUndefined();
   });
 
+  it('persists the resolved story config with the version', async () => {
+    const repository = new InMemoryBookRepository();
+
+    const book = await repository.save({
+      userId: 'user-1',
+      snapshot: {
+        ...SNAPSHOT,
+        config: {
+          protagonist: 'Un dragón',
+          scenery: 'Un bosque',
+          mission: 'Encontrar la estrella',
+          style: 'Acuarela',
+          storySize: 'small',
+          audience: 'teen',
+          customStructure: 'Comenzar en la luna',
+        },
+      },
+      audit: buildAudit({ generationJobId: undefined }),
+    });
+
+    expect(book.version.config).toMatchObject({
+      storySize: 'small',
+      audience: 'teen',
+      customStructure: 'Comenzar en la luna',
+    });
+  });
+
+  it('leaves no partial book/version when a save fails and allows a clean retry', async () => {
+    const repository = new InMemoryBookRepository();
+    repository.failNextSave(new Error('second insert failed'));
+
+    await expect(
+      repository.save({
+        userId: 'user-1',
+        snapshot: SNAPSHOT,
+        audit: buildAudit({ generationJobId: 'job-atomic' }),
+      }),
+    ).rejects.toThrow('second insert failed');
+
+    await expect(repository.listByUser('user-1')).resolves.toEqual([]);
+
+    const saved = await repository.save({
+      userId: 'user-1',
+      snapshot: SNAPSHOT,
+      audit: buildAudit({ generationJobId: 'job-atomic' }),
+    });
+
+    await expect(repository.findById(saved.id, 'user-1')).resolves.toMatchObject(
+      { id: saved.id },
+    );
+    await expect(repository.listByUser('user-1')).resolves.toHaveLength(1);
+  });
+
+  it('creates one book for concurrent saves with the same generation job id', async () => {
+    const repository = new InMemoryBookRepository();
+    const input = {
+      userId: 'user-1',
+      snapshot: SNAPSHOT,
+      audit: buildAudit({ generationJobId: 'job-concurrent' }),
+    };
+
+    const [first, second] = await Promise.all([
+      repository.save(input),
+      repository.save(input),
+    ]);
+
+    expect(second.id).toBe(first.id);
+    await expect(repository.listByUser('user-1')).resolves.toHaveLength(1);
+  });
+
   it('toggles the favorite flag and reflects it in the summary', async () => {
     const repository = new InMemoryBookRepository();
     const book = await repository.save({

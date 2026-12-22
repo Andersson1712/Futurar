@@ -34,8 +34,8 @@ para operación por único pulsador.
 
 | Capa | Tecnología |
 |---|---|
-| Frontend | React 19 + TypeScript 5.8 + Vite 6 (dev en `:3000`) |
-| Backend | NestJS 12 + TypeScript 6 (API en `:3001`, Node >= 20.19) |
+| Frontend | React 19 + TypeScript 7.1 + Vite 6 (dev en `:3000`) |
+| Backend | NestJS 12 + TypeScript 7.1 (API en `:3001`, Node >= 20.19) |
 | Datos / Auth | Supabase (Postgres + Auth); el backend es el único dueño de datos |
 | IA | Gemini + OpenRouter (allowlist curada de texto/imagen, detrás de flags), alcanzados **solo** a través del backend |
 | Tests | Vitest + Testing Library + MSW + Playwright (frontend); Jest (backend) |

@@ -5,7 +5,7 @@ import type {
 
 export interface BookDedicationParams {
   to: string;
-  reason: string;
+  reason?: string;
   position: 'start' | 'end';
 }
 
@@ -19,6 +19,7 @@ export interface BookPromptParams {
   dedication?: BookDedicationParams;
   audience: Audience;
   language: string;
+  imagesEnabled?: boolean;
 }
 
 export interface BookPageSpec {
@@ -64,7 +65,7 @@ export function buildBookPrompt(params: BookPromptParams): string {
     'Requisitos obligatorios de escritura:',
     `1. Exactamente ${spec.pages} páginas.`,
     `2. Cada página debe tener entre ${spec.minWords} y ${spec.maxWords} palabras, en 2 o 3 párrafos breves.`,
-    '3. Construí un arco completo a lo largo de las páginas: presentación del protagonista y su mundo, llamado a la aventura, intentos y obstáculos con humor o ternura, momento culminante y resolución que complete la misión con una moraleja positiva.',
+    `3. El contenido de las páginas debe incluir explícitamente al protagonista ("${params.protagonist}"), el escenario ("${params.scenery}") y la misión ("${params.mission}"), y construir un arco completo a lo largo de las páginas: presentación del protagonista y su mundo, llamado a la aventura, intentos y obstáculos con humor o ternura, momento culminante y resolución que complete la misión con una moraleja positiva.`,
     '4. Mantené una biblia de personaje y escenario constante: rasgos distintivos del protagonista (color, tamaño, accesorio o gesto), detalles del escenario y nombres propios siempre iguales en todas las páginas.',
     '5. Escribí pensando en leer en voz alta: frases cortas, diálogos naturales, onomatopeyas, repeticiones rítmicas y descripciones sensoriales (colores, sonidos, olores, texturas). Usá preguntas o pequeños ganchos al final de algunas páginas para invitar a pasar la hoja.',
     '6. La misión debe completarse con éxito y el final debe dejar una lección amable y comprensible para la audiencia.',
@@ -76,21 +77,29 @@ export function buildBookPrompt(params: BookPromptParams): string {
     '   - Sin texto, letras, marcas de agua ni bordes; seguro y amable para niñas y niños.',
   ];
 
+  if (params.imagesEnabled) {
+    lines.push(
+      `9. En cada imagePrompt incluí explícitamente el estilo visual elegido ("${params.style}") dentro de la frase de dirección de arte, además de la escena de la página.`,
+    );
+  }
+
   if (params.customStructure?.trim()) {
     lines.push(
       '',
       'Estructura adicional solicitada:',
-      params.customStructure.trim(),
+      params.customStructure,
     );
   }
 
   if (params.dedication) {
     const when =
       params.dedication.position === 'start' ? 'al comienzo' : 'al final';
+    const reason = params.dedication.reason?.trim();
+    const because = reason ? ` porque "${reason}"` : '';
 
     lines.push(
       '',
-      `Incluí una dedicatoria breve (máximo 200 caracteres) que se ubicará ${when} del libro, dedicada a "${params.dedication.to}" porque "${params.dedication.reason}". Devolvela en el campo "dedication".`,
+      `Incluí una dedicatoria breve (máximo 200 caracteres) que se ubicará ${when} del libro, dedicada a "${params.dedication.to}"${because}. Devolvela en el campo "dedication".`,
     );
   }
 

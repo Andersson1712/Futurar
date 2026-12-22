@@ -9,6 +9,13 @@ export function toJobStatusDto(job: JobRecord): JobStatusDto {
     progress: job.status === 'completed' ? 100 : undefined,
     book: job.book,
     error: job.error,
+    ...(job.inputTokens !== undefined
+      ? { inputTokens: job.inputTokens }
+      : {}),
+    ...(job.outputTokens !== undefined
+      ? { outputTokens: job.outputTokens }
+      : {}),
+    ...(job.costUsd !== undefined ? { costUsd: job.costUsd } : {}),
     createdAt: job.createdAt.toISOString(),
     updatedAt: job.updatedAt.toISOString(),
   };

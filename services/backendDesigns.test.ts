@@ -163,11 +163,11 @@ describe('backendDesigns (SPEC-029)', () => {
   });
 
   it('propagates abort to the outgoing request', async () => {
-    let seenSignal: AbortSignal | null = null;
+    const seen: { signal: AbortSignal | null } = { signal: null };
 
     server.use(
       http.get(`${API_BASE}/api/v1/designs`, async ({ request }) => {
-        seenSignal = request.signal;
+        seen.signal = request.signal;
         await new Promise((resolve) => setTimeout(resolve, 50));
         return HttpResponse.json([]);
       }),
@@ -182,7 +182,7 @@ describe('backendDesigns (SPEC-029)', () => {
     controller.abort();
 
     await expect(pending).rejects.toThrow();
-    expect(seenSignal?.aborted).toBe(true);
+    expect(seen.signal?.aborted).toBe(true);
   });
 
   it('maps a design detail to a read-only library story', () => {

@@ -18,6 +18,8 @@ test.describe('critical flow (SPEC-018)', () => {
     await page.locator('[data-option]', { hasText: 'Un bosque' }).click();
     await page.locator('[data-option]', { hasText: 'Una estrella' }).click();
     await page.locator('[data-option]', { hasText: 'Acuarela' }).click();
+    await expect(page.getByText('Personalizá tu cuento')).toBeVisible();
+    await page.getByRole('button', { name: 'Crear cuento' }).click();
 
     await expect(
       page.getByText('La aventura del dragón'),

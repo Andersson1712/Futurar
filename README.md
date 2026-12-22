@@ -34,8 +34,8 @@ single-switch operation.
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 19 + TypeScript 5.8 + Vite 6 (dev server on `:3000`) |
-| Backend | NestJS 12 + TypeScript 6 (API on `:3001`, Node >= 20.19) |
+| Frontend | React 19 + TypeScript 7.1 + Vite 6 (dev server on `:3000`) |
+| Backend | NestJS 12 + TypeScript 7.1 (API on `:3001`, Node >= 20.19) |
 | Data / Auth | Supabase (Postgres + Auth); backend is the only data owner |
 | AI | Gemini + OpenRouter (curated text/image allowlist, flag-gated), reached **only** through the backend |
 | Tests | Vitest + Testing Library + MSW + Playwright (frontend); Jest (backend) |
