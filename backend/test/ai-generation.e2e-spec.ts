@@ -16,6 +16,7 @@ import {
   E2E_TEST_USER_ID,
   VALID_BOOK_TITLE,
   VALID_GENERATE_BODY,
+  buildValidBookText,
   closeAiE2ETestApp,
   createAiE2ETestApp,
 } from './test-app';
@@ -50,23 +51,7 @@ describe('AI generation E2E (SPEC-028, mocked provider)', () => {
   beforeEach(() => {
     mockTextGenerate.mockReset();
     mockTextGenerate.mockResolvedValue({
-      text: JSON.stringify({
-        title: VALID_BOOK_TITLE,
-        pages: [
-          {
-            pageNumber: 1,
-            content:
-              'Habia una vez un dragon curioso que vivia en un bosque magico.',
-            imagePrompt: 'A curious little dragon in a magical forest',
-          },
-          {
-            pageNumber: 2,
-            content:
-              'El dragon encontro la estrella perdida y la devolvio al cielo.',
-            imagePrompt: 'The little dragon returns the lost star to the sky',
-          },
-        ],
-      }),
+      text: buildValidBookText({ pages: 5 }),
       model: 'e2e-mock-model',
       usage: { inputTokens: 10, outputTokens: 20 },
     });
@@ -124,7 +109,9 @@ describe('AI generation E2E (SPEC-028, mocked provider)', () => {
     expect(book.body as Record<string, unknown>).toMatchObject({
       id: bookId,
       title: VALID_BOOK_TITLE,
-      totalPages: 2,
+      totalPages: 5,
+      storySize: 'small',
+      audience: 'child',
     });
     expect(E2E_TEST_USER_ID).toBe('e2e-user-1');
   });
@@ -184,16 +171,7 @@ describe('AI generation E2E (SPEC-028, mocked provider)', () => {
 
   it('028-3 maps blocked generated content to CONTENT_BLOCKED (422)', async () => {
     mockTextGenerate.mockResolvedValueOnce({
-      text: JSON.stringify({
-        title: 'Sangre en el bosque',
-        pages: [
-          {
-            pageNumber: 1,
-            content: 'Una historia tranquila.',
-            imagePrompt: 'A quiet storybook scene',
-          },
-        ],
-      }),
+      text: buildValidBookText({ pages: 5, title: 'Sangre en el bosque' }),
       model: 'e2e-mock-model',
     });
 
