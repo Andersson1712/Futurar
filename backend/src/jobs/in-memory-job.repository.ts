@@ -2,7 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { AiErrorDto } from '../common/dto/ai-error.dto';
 import type { GeneratedBookDto } from '../ai/dto/generated-book.dto';
-import { CreateJobInput, JobRecord, JobRepository } from './job.repository';
+import {
+  CreateJobInput,
+  JobRecord,
+  JobRepository,
+  JobUsage,
+} from './job.repository';
 
 export const JOB_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -58,6 +63,22 @@ export class InMemoryJobRepository implements JobRepository {
   recordCost(jobId: string, costUsd: number): Promise<void> {
     this.update(jobId, (job) => {
       job.costUsd = costUsd;
+    });
+
+    return Promise.resolve();
+  }
+
+  recordUsage(jobId: string, usage: JobUsage): Promise<void> {
+    this.update(jobId, (job) => {
+      if (usage.inputTokens !== undefined) {
+        job.inputTokens = usage.inputTokens;
+      }
+      if (usage.outputTokens !== undefined) {
+        job.outputTokens = usage.outputTokens;
+      }
+      if (usage.costUsd !== undefined) {
+        job.costUsd = usage.costUsd;
+      }
     });
 
     return Promise.resolve();
