@@ -45,6 +45,33 @@ export const VALID_GENERATE_BODY = {
   storySize: 'small',
 } as const;
 
+export function buildValidBookText(options: {
+  pages: number;
+  title?: string;
+  protagonist?: string;
+  scenery?: string;
+  mission?: string;
+  style?: string;
+  dedication?: string;
+}): string {
+  const protagonist = options.protagonist ?? VALID_GENERATE_BODY.protagonist;
+  const scenery = options.scenery ?? VALID_GENERATE_BODY.scenery;
+  const mission = options.mission ?? VALID_GENERATE_BODY.mission;
+  const style = options.style ?? VALID_GENERATE_BODY.style;
+
+  return JSON.stringify({
+    title: options.title ?? VALID_BOOK_TITLE,
+    ...(options.dedication !== undefined
+      ? { dedication: options.dedication }
+      : {}),
+    pages: Array.from({ length: options.pages }, (_, index) => ({
+      pageNumber: index + 1,
+      content: `Habia una vez ${protagonist} en ${scenery} que queria ${mission}, pagina ${index + 1}.`,
+      imagePrompt: `${style} illustration of ${protagonist} in ${scenery}, page ${index + 1}`,
+    })),
+  });
+}
+
 export const VALID_DESIGN_TITLE = 'Fiesta de cumple';
 
 export const VALID_DESIGN_BODY = {
@@ -74,9 +101,11 @@ export interface AiE2ETestContext {
   app: INestApplication<App>;
   mockTextGenerate: jest.Mock;
   mockImageGenerate: jest.Mock;
+  storedFiles: Map<string, Buffer>;
 }
 
 export interface AiE2ETestAppOptions {
+  bookImagesEnabled?: boolean;
   designEndpointsEnabled?: boolean;
   designImagesEnabled?: boolean;
   presentationEndpointsEnabled?: boolean;
@@ -109,7 +138,11 @@ function applyE2ETestEnv(options: AiE2ETestAppOptions = {}): void {
   process.env.SUPABASE_URL ??= 'https://e2e-test.supabase.co';
   process.env.SUPABASE_SERVICE_KEY ??= 'e2e-mock-service-key';
   delete process.env.REDIS_URL;
-  delete process.env.BOOK_IMAGES_ENABLED;
+  if (options.bookImagesEnabled === true) {
+    process.env.BOOK_IMAGES_ENABLED = 'true';
+  } else {
+    delete process.env.BOOK_IMAGES_ENABLED;
+  }
   if (options.designEndpointsEnabled === false) {
     delete process.env.DESIGN_ENDPOINTS_ENABLED;
   } else {
@@ -226,6 +259,12 @@ export async function createAiE2ETestApp(
 
         return Promise.resolve(data);
       },
+      remove: (paths: string[]): Promise<void> => {
+        for (const path of paths) {
+          storedFiles.delete(path);
+        }
+        return Promise.resolve();
+      },
     })
     .overrideProvider(GeminiModelCatalogService)
     .useValue({
@@ -278,7 +317,7 @@ export async function createAiE2ETestApp(
   const app: INestApplication<App> = moduleRef.createNestApplication();
   configureApp(app);
   await app.init();
-  return { app, mockTextGenerate, mockImageGenerate };
+  return { app, mockTextGenerate, mockImageGenerate, storedFiles };
 }
 
 export async function closeAiE2ETestApp(

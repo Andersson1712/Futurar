@@ -13,6 +13,10 @@ export class DisabledBookStorage implements BookStorage {
   download(): Promise<Buffer> {
     return Promise.reject(disabledError());
   }
+
+  remove(): Promise<void> {
+    return Promise.reject(disabledError());
+  }
 }
 
 function disabledError(): AiErrorException {

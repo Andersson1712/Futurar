@@ -33,6 +33,32 @@ export const TRANSLATIONS = {
   'wizard.sceneryTitle': 'Elige el Escenario',
   'wizard.missionTitle': 'Elige la Misión',
   'wizard.styleTitle': 'Elige el Estilo Visual',
+  'wizard.bookOptionsTitle': 'Personalizá tu cuento',
+  'wizard.bookOptionsIntro': 'Elegí el tamaño y la audiencia. La estructura y la dedicatoria son opcionales.',
+  'wizard.storySizeLabel': 'Tamaño del cuento',
+  'wizard.storySizeSmall': 'Pequeño',
+  'wizard.storySizeMedium': 'Mediano',
+  'wizard.storySizeLarge': 'Grande',
+  'wizard.storySizePages': '{pages} páginas',
+  'wizard.audienceLabel': 'Audiencia',
+  'wizard.audienceChild': 'Infantil',
+  'wizard.audienceTeen': 'Juvenil',
+  'wizard.audienceAdult': 'Adultos',
+  'wizard.customStructureLabel': 'Estructura personalizada (opcional)',
+  'wizard.customStructurePlaceholder': 'Ej.: Empieza con un misterio y termina con una moraleja.',
+  'wizard.customStructureHint': 'Hasta 500 caracteres',
+  'wizard.customStructureCount': '{current} de {total} caracteres',
+  'wizard.dedicationLabel': 'Dedicatoria (opcional)',
+  'wizard.dedicationToLabel': 'Para quién',
+  'wizard.dedicationToPlaceholder': 'Ej.: Ana',
+  'wizard.dedicationReasonLabel': 'Motivo (opcional)',
+  'wizard.dedicationReasonPlaceholder': 'Ej.: su cumpleaños',
+  'wizard.dedicationReasonHint': 'Hasta 200 caracteres',
+  'wizard.dedicationReasonCount': '{current} de {total} caracteres',
+  'wizard.dedicationPositionLabel': 'Ubicación de la dedicatoria',
+  'wizard.dedicationStart': 'Al comienzo',
+  'wizard.dedicationEnd': 'Al final',
+  'wizard.createBook': 'Crear cuento',
   'wizard.generatingTitle': 'Creando tu historia...',
   'wizard.backToMenu': 'Volver al Menú',
   'wizard.back': 'Atrás',
@@ -272,6 +298,9 @@ export const TRANSLATIONS = {
   'reader.favoriteRemove': 'Quitar de favoritos',
   'reader.favoriteSaved': 'Favorito actualizado',
   'reader.favoriteError': 'No pudimos actualizar el favorito',
+  'reader.bookSizeLabel': 'Tamaño: {size}',
+  'reader.bookAudienceLabel': 'Audiencia: {audience}',
+  'reader.customStructureLabel': 'Estructura: {structure}',
 
   'library.favorites': 'Favoritos',
   'library.all': 'Todos',
@@ -290,7 +319,7 @@ export function t(key: MessageKey, params?: Record<string, string | number>): st
 
   if (!params) return value;
 
-  return Object.entries(params).reduce(
+  return Object.entries(params).reduce<string>(
     (text, [name, param]) => text.replaceAll(`{${name}}`, String(param)),
     value,
   );

@@ -9,6 +9,16 @@ export interface BookDedicationPayload {
   position: DedicationPosition;
 }
 
+export interface BookStoryConfigPayload {
+  protagonist?: string;
+  scenery?: string;
+  mission?: string;
+  style?: string;
+  storySize?: StorySize;
+  audience?: Audience;
+  customStructure?: string;
+}
+
 export interface GeneratedPagePayload {
   pageNumber: number;
   content: string;
@@ -20,7 +30,19 @@ export interface GeneratedBookPayload {
   id?: string;
   version?: number;
   title: string;
-  dedication?: string;
+  dedication?: string | BookDedicationPayload;
+  dedicationTo?: string;
+  dedicationReason?: string;
+  dedicationPosition?: DedicationPosition;
+  protagonist?: string;
+  scenery?: string;
+  mission?: string;
+  style?: string;
+  storySize?: StorySize;
+  audience?: Audience;
+  customStructure?: string;
+  storyConfig?: BookStoryConfigPayload;
+  config?: BookStoryConfigPayload;
   totalPages: number;
   pages: GeneratedPagePayload[];
 }

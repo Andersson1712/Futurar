@@ -22,7 +22,20 @@ export default defineConfig({
     },
   },
   projects: [
-    { name: 'desktop-chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'mobile-chromium', use: { ...devices['Pixel 7'] } },
+    {
+      name: 'desktop-chromium',
+      use: { ...devices['Desktop Chrome'] },
+      testIgnore: '**/mobile.spec.ts',
+    },
+    {
+      name: 'mobile-chromium',
+      use: { ...devices['Pixel 7'] },
+      testIgnore: '**/mobile.spec.ts',
+    },
+    {
+      name: 'mobile-verified',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: '**/mobile.spec.ts',
+    },
   ],
 });

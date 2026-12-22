@@ -13,6 +13,12 @@ import {
 
 export const BOOKS_TABLE = 'books';
 export const BOOK_VERSIONS_TABLE = 'book_versions';
+export const SAVE_BOOK_RPC = 'save_book_with_version';
+
+interface SaveBookRpcResult {
+  book?: BookRow;
+  version?: BookVersionRow;
+}
 
 interface BookRow {
   id: string;
@@ -61,60 +67,42 @@ export class SupabaseBookRepository implements BookRepository {
   constructor(private readonly supabaseService: SupabaseService) {}
 
   async save(input: SaveBookInput): Promise<StoredBook> {
-    const jobId = input.audit.generationJobId;
-
-    if (jobId) {
-      const existing = await this.findByGenerationJob(jobId);
-
-      if (existing) return existing;
-    }
-
     const client = this.requireClient();
-    const bookResponse = (await client
-      .from(BOOKS_TABLE)
-      .insert({
-        user_id: input.userId,
-        profile_id: input.profileId ?? null,
-        title: input.snapshot.title,
-        page_count: input.snapshot.pages.length,
-        current_version: 1,
-        dedication_to: input.dedication?.to ?? null,
-        dedication_reason: input.dedication?.reason ?? null,
-        dedication_position: input.dedication?.position ?? null,
-      })
-      .select()
-      .single()) as unknown as RowResponse<BookRow>;
+    const response = (await client.rpc(SAVE_BOOK_RPC, {
+      p_user_id: input.userId,
+      p_profile_id: input.profileId ?? null,
+      p_title: input.snapshot.title,
+      p_page_count: input.snapshot.pages.length,
+      p_dedication_to: input.dedication?.to ?? null,
+      p_dedication_reason: input.dedication?.reason ?? null,
+      p_dedication_position: input.dedication?.position ?? null,
+      p_version_title: input.snapshot.title,
+      p_version_dedication: input.snapshot.dedication ?? null,
+      p_story_config: input.snapshot.config ?? {},
+      p_pages: input.snapshot.pages,
+      p_prompt_version: input.audit.promptVersion,
+      p_model: input.audit.model,
+      p_input_tokens: input.audit.inputTokens ?? null,
+      p_output_tokens: input.audit.outputTokens ?? null,
+      p_cost_usd: input.audit.costUsd ?? null,
+      p_image_count: input.audit.imageCount,
+      p_generation_job_id: input.audit.generationJobId ?? null,
+      p_created_by: input.audit.createdBy,
+    })) as unknown as RowResponse<unknown>;
 
-    if (bookResponse.error || !bookResponse.data) {
+    if (response.error || !response.data) {
       throw persistenceUnavailable();
     }
 
-    const versionResponse = (await client
-      .from(BOOK_VERSIONS_TABLE)
-      .insert({
-        book_id: bookResponse.data.id,
-        version: 1,
-        title: input.snapshot.title,
-        dedication: input.snapshot.dedication ?? null,
-        story_config: input.snapshot.config ?? {},
-        pages: input.snapshot.pages,
-        prompt_version: input.audit.promptVersion,
-        model: input.audit.model,
-        input_tokens: input.audit.inputTokens ?? null,
-        output_tokens: input.audit.outputTokens ?? null,
-        cost_usd: input.audit.costUsd ?? null,
-        image_count: input.audit.imageCount,
-        generation_job_id: input.audit.generationJobId ?? null,
-        created_by: input.audit.createdBy,
-      })
-      .select()
-      .single()) as unknown as RowResponse<BookVersionRow>;
+    const payload = Array.isArray(response.data)
+      ? (response.data[0] as SaveBookRpcResult | undefined)
+      : (response.data as SaveBookRpcResult);
 
-    if (versionResponse.error || !versionResponse.data) {
+    if (!payload?.book || !payload.version) {
       throw persistenceUnavailable();
     }
 
-    return assemble(bookResponse.data, versionResponse.data);
+    return assemble(payload.book, payload.version);
   }
 
   async findById(
@@ -235,29 +223,6 @@ export class SupabaseBookRepository implements BookRepository {
     return toSummary(response.data);
   }
 
-  private async findByGenerationJob(
-    jobId: string,
-  ): Promise<StoredBook | undefined> {
-    const client = this.requireClient();
-    const versionResponse = (await client
-      .from(BOOK_VERSIONS_TABLE)
-      .select()
-      .eq('generation_job_id', jobId)
-      .maybeSingle()) as unknown as RowResponse<BookVersionRow>;
-
-    if (versionResponse.error || !versionResponse.data) return undefined;
-
-    const bookResponse = (await client
-      .from(BOOKS_TABLE)
-      .select()
-      .eq('id', versionResponse.data.book_id)
-      .maybeSingle()) as unknown as RowResponse<BookRow>;
-
-    if (bookResponse.error || !bookResponse.data) return undefined;
-
-    return assemble(bookResponse.data, versionResponse.data);
-  }
-
   private async findVersion(
     client: BooksClient,
     book: BookRow,
@@ -334,7 +299,7 @@ function toVersion(row: BookVersionRow): StoredBookVersion {
       model: row.model,
       inputTokens: row.input_tokens ?? undefined,
       outputTokens: row.output_tokens ?? undefined,
-      costUsd: row.cost_usd ?? undefined,
+      costUsd: row.cost_usd ?? null,
       imageCount: row.image_count,
       generationJobId: row.generation_job_id ?? undefined,
       createdBy: row.created_by,

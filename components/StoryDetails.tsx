@@ -13,6 +13,12 @@ import { generateStoryPDF } from '../utils/pdfGenerator';
 import { storyCoverImage } from '../utils/bookPages';
 import { speak } from '../utils/speech';
 import { t } from '../utils/messages';
+import {
+    AUDIENCE_LABEL_KEYS,
+    STORY_SIZE_LABEL_KEYS,
+    normalizeAudience,
+    normalizeStorySize,
+} from '../utils/storySettings';
 import { ApiError } from '../services/backendApi';
 import { followJob } from '../services/bookGeneration';
 import {
@@ -345,7 +351,9 @@ const StoryDetails: React.FC<StoryDetailsProps> = ({
                     ? updated.dedicationReason
                         ? `Para ${updated.dedicationTo}: ${updated.dedicationReason}`
                         : `Para ${updated.dedicationTo}`
-                    : updated.dedication ?? text;
+                    : typeof updated.dedication === 'string'
+                      ? updated.dedication
+                      : text;
             }
 
             onDedicationChange?.({ text: finalText, position });
@@ -466,6 +474,8 @@ const StoryDetails: React.FC<StoryDetailsProps> = ({
     const scanPaused = isPaused || dialog !== null;
     const statusMessage =
         exportStatus || epubStatus || designPdfStatus || dedicationError;
+    const storySize = normalizeStorySize(story.storySize);
+    const audience = normalizeAudience(story.audience);
 
     return (
         <>
@@ -484,8 +494,8 @@ const StoryDetails: React.FC<StoryDetailsProps> = ({
                 descriptionFor={(option) => option.description}
                 stageTop={
                     <div className="flex flex-col items-center gap-2">
-                        <div className="flex items-center gap-3">
-                            <div className="h-28 w-20 flex-none overflow-hidden rounded-xl border border-white/15 bg-slate-800 shadow-lg">
+                        <div className="story-detail-hero flex items-center gap-3">
+                            <div className="story-detail-cover h-28 w-20 flex-none overflow-hidden rounded-xl border border-white/15 bg-slate-800 shadow-lg">
                                 {coverImage ? (
                                     <img
                                         src={coverImage}
@@ -503,7 +513,7 @@ const StoryDetails: React.FC<StoryDetailsProps> = ({
                                     </div>
                                 )}
                             </div>
-                            <div className="max-w-[30ch] text-left">
+                            <div className="story-detail-meta max-w-[30ch] text-left">
                                 <h1 className="text-lg font-black leading-tight text-white md:text-2xl">
                                     {story.title}
                                 </h1>
@@ -527,6 +537,27 @@ const StoryDetails: React.FC<StoryDetailsProps> = ({
                                 {story.mission && (
                                     <p className="mt-1 text-xs text-slate-400">
                                         Misión: {story.mission}
+                                    </p>
+                                )}
+                                {storySize && (
+                                    <p className="mt-1 text-xs text-slate-300">
+                                        {t('reader.bookSizeLabel', {
+                                            size: t(STORY_SIZE_LABEL_KEYS[storySize]),
+                                        })}
+                                    </p>
+                                )}
+                                {audience && (
+                                    <p className="mt-1 text-xs text-slate-300">
+                                        {t('reader.bookAudienceLabel', {
+                                            audience: t(AUDIENCE_LABEL_KEYS[audience]),
+                                        })}
+                                    </p>
+                                )}
+                                {story.customStructure && (
+                                    <p className="mt-1 text-xs text-slate-400">
+                                        {t('reader.customStructureLabel', {
+                                            structure: story.customStructure,
+                                        })}
                                     </p>
                                 )}
                             </div>
@@ -554,15 +585,15 @@ const StoryDetails: React.FC<StoryDetailsProps> = ({
 
             {/* Choice dialog: dedicated or not (SPEC-037 D2) */}
             {dialog === 'choice' && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+                <div className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
                     <div
                         ref={dialogRef}
                         role="dialog"
                         aria-modal="true"
                         aria-labelledby="pdf-choice-title"
-                        className="w-full max-w-lg animate-scale-in rounded-3xl border border-slate-700 bg-slate-900 p-6 shadow-2xl md:p-8"
+                        className="modal-surface modal-surface--scroll w-full max-w-lg rounded-3xl border border-slate-700 bg-slate-900 p-6 shadow-2xl md:p-8"
                     >
-                        <div className="mb-4 flex items-center justify-between gap-3">
+                        <div className="modal-header mb-4 flex items-center justify-between gap-3">
                             <h2
                                 id="pdf-choice-title"
                                 className="flex items-center gap-2 text-2xl font-bold text-white"
@@ -622,15 +653,15 @@ const StoryDetails: React.FC<StoryDetailsProps> = ({
 
             {/* Dedication form dialog (SPEC-022 / SPEC-037) */}
             {dialog === 'dedication' && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+                <div className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
                     <div
                         ref={dialogRef}
                         role="dialog"
                         aria-modal="true"
                         aria-label="Agregar Dedicatoria"
-                        className="max-h-[90dvh] w-full max-w-lg animate-scale-in overflow-y-auto rounded-3xl border border-slate-700 bg-slate-900 p-6 shadow-2xl md:p-8"
+                        className="modal-surface modal-surface--scroll max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-3xl border border-slate-700 bg-slate-900 p-6 shadow-2xl md:p-8"
                     >
-                        <div className="mb-4 flex items-center justify-between gap-3">
+                        <div className="modal-header mb-4 flex items-center justify-between gap-3">
                             <h2 className="flex items-center gap-2 text-2xl font-bold text-white">
                                 <span className="material-symbols-outlined text-primary" aria-hidden="true">
                                     favorite

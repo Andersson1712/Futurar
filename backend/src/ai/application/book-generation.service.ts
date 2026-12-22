@@ -1,9 +1,11 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AiErrorException } from '../../common/errors/ai-error.exception';
 import { JOB_QUEUE } from '../../jobs/job-queue.port';
 import type { JobQueue } from '../../jobs/job-queue.port';
 import { JOB_REPOSITORY } from '../../jobs/job.repository';
 import type { JobRepository } from '../../jobs/job.repository';
+import { PROFILE_SETTINGS_PROVIDER } from '../../profiles/profile-settings.provider';
+import type { ProfileSettingsProvider } from '../../profiles/profile-settings.provider';
 import { BookOutputValidator } from './book-output.validator';
 import type {
   BookGenerationCommand,
@@ -21,12 +23,19 @@ export class BookGenerationService implements BookGenerationUseCase {
     private readonly validator: BookOutputValidator,
     @Inject(JOB_REPOSITORY) private readonly jobs: JobRepository,
     @Inject(JOB_QUEUE) private readonly queue: JobQueue,
+    @Optional()
+    @Inject(PROFILE_SETTINGS_PROVIDER)
+    private readonly profileSettings?: ProfileSettingsProvider,
   ) {}
 
   async requestGeneration(
     command: BookGenerationCommand,
   ): Promise<GenerateBookResponseDto> {
-    const audience = command.audience ?? 'child';
+    const defaults =
+      command.profileId && this.profileSettings
+        ? await this.profileSettings.getBookDefaults(command.profileId)
+        : {};
+    const audience = command.audience ?? defaults.audience ?? 'child';
     this.validator.assertInputAllowed(command, audience);
 
     const job = await this.jobs.create({

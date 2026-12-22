@@ -6,6 +6,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   MaxLength,
   ValidateNested,
 } from 'class-validator';
@@ -19,14 +20,15 @@ export class DedicationDto {
   @ApiProperty({ maxLength: 80 })
   @IsString()
   @IsNotEmpty()
+  @Matches(/\S/, { message: 'to must not be blank' })
   @MaxLength(80)
   to!: string;
 
-  @ApiProperty({ maxLength: 200 })
+  @ApiPropertyOptional({ maxLength: 200 })
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
   @MaxLength(200)
-  reason!: string;
+  reason?: string;
 
   @ApiProperty({ enum: DEDICATION_POSITIONS })
   @IsIn([...DEDICATION_POSITIONS])

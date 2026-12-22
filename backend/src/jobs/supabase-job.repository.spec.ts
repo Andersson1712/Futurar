@@ -116,6 +116,58 @@ describe('SupabaseJobRepository', () => {
     );
   });
 
+  it('records input/output tokens and cost (including explicit null) (SPEC-038 S11)', async () => {
+    const { repository, update, updateEq } = buildRepository();
+    updateEq.mockResolvedValue({ error: null });
+
+    await repository.recordUsage('job-1', {
+      inputTokens: 100,
+      outputTokens: 200,
+      costUsd: 0.0042,
+    });
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        input_tokens: 100,
+        output_tokens: 200,
+        cost_usd: 0.0042,
+      }),
+    );
+
+    await repository.recordUsage('job-1', {
+      inputTokens: 10,
+      outputTokens: 20,
+      costUsd: null,
+    });
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        input_tokens: 10,
+        output_tokens: 20,
+        cost_usd: null,
+      }),
+    );
+  });
+
+  it('maps token columns and explicit null cost from rows', async () => {
+    const { repository, maybeSingle } = buildRepository();
+    maybeSingle.mockResolvedValue({
+      data: {
+        ...ROW,
+        input_tokens: 12,
+        output_tokens: 34,
+        cost_usd: null,
+      },
+      error: null,
+    });
+
+    const job = await repository.findById('job-1');
+
+    expect(job).toMatchObject({
+      inputTokens: 12,
+      outputTokens: 34,
+      costUsd: null,
+    });
+  });
+
   it('fails with 503 when Supabase is not configured', async () => {
     const { repository } = buildRepository({ client: null });
 

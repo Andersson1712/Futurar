@@ -193,24 +193,24 @@ export async function deactivateProfile(profileId: string): Promise<void> {
 
 export async function saveProfileSettings(
   profileId: string,
-  settings: ProfileSettingsInput,
+  settings: ProfileSettingsInput | Partial<StudentSettings>,
 ): Promise<ProfileSettingsPayload> {
   const body: Record<string, unknown> = {};
 
-  if (settings.scan_interval !== undefined) body.scanInterval = settings.scan_interval;
-  if (settings.scan_columns !== undefined) body.scanColumns = settings.scan_columns;
-  if (settings.voice_feedback !== undefined) body.voiceFeedback = settings.voice_feedback;
-  if (settings.sound_enabled !== undefined) body.soundEnabled = settings.sound_enabled;
-  if (settings.sweep_enabled !== undefined) body.sweepEnabled = settings.sweep_enabled;
-  if (settings.input_mode !== undefined) body.inputMode = settings.input_mode;
-  if (settings.line_height !== undefined) body.lineHeight = settings.line_height;
-  if (settings.bold_titles !== undefined) body.boldTitles = settings.bold_titles;
-  if (settings.uppercase !== undefined) body.uppercase = settings.uppercase;
-  if (settings.voice_gender !== undefined) body.voiceGender = settings.voice_gender;
-  if (settings.font_size !== undefined) body.fontSize = settings.font_size;
-  if (settings.modules !== undefined) body.modules = settings.modules;
-  if (settings.book_story_size !== undefined) body.bookStorySize = settings.book_story_size;
-  if (settings.book_audience !== undefined) body.bookAudience = settings.book_audience;
+  if (settings.scan_interval !== undefined && settings.scan_interval !== null) body.scanInterval = settings.scan_interval;
+  if (settings.scan_columns !== undefined && settings.scan_columns !== null) body.scanColumns = settings.scan_columns;
+  if (settings.voice_feedback !== undefined && settings.voice_feedback !== null) body.voiceFeedback = settings.voice_feedback;
+  if (settings.sound_enabled !== undefined && settings.sound_enabled !== null) body.soundEnabled = settings.sound_enabled;
+  if (settings.sweep_enabled !== undefined && settings.sweep_enabled !== null) body.sweepEnabled = settings.sweep_enabled;
+  if (settings.input_mode !== undefined && settings.input_mode !== null) body.inputMode = settings.input_mode;
+  if (settings.line_height !== undefined && settings.line_height !== null) body.lineHeight = settings.line_height;
+  if (settings.bold_titles !== undefined && settings.bold_titles !== null) body.boldTitles = settings.bold_titles;
+  if (settings.uppercase !== undefined && settings.uppercase !== null) body.uppercase = settings.uppercase;
+  if (settings.voice_gender !== undefined && settings.voice_gender !== null) body.voiceGender = settings.voice_gender;
+  if (settings.font_size !== undefined && settings.font_size !== null) body.fontSize = settings.font_size;
+  if (settings.modules !== undefined && settings.modules !== null) body.modules = settings.modules;
+  if (settings.book_story_size !== undefined && settings.book_story_size !== null) body.bookStorySize = settings.book_story_size;
+  if (settings.book_audience !== undefined && settings.book_audience !== null) body.bookAudience = settings.book_audience;
 
   return apiFetch<ProfileSettingsPayload>(
     `/api/v1/profiles/${encodeURIComponent(profileId)}/settings`,

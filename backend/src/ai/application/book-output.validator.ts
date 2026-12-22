@@ -14,7 +14,7 @@ import {
   validateSync,
 } from 'class-validator';
 import { AiProviderError } from '../ai.errors';
-import type { Audience } from '../domain/book-generation.types';
+import type { Audience, StorySize } from '../domain/book-generation.types';
 import { GeneratedBookDto } from '../dto/generated-book.dto';
 
 export const BOOK_LIMITS = {
@@ -26,6 +26,12 @@ export const BOOK_LIMITS = {
   maxImagePromptChars: 500,
   maxTotalChars: 20_000,
 } as const;
+
+export const BOOK_PAGE_COUNT: Record<StorySize, number> = {
+  small: 5,
+  medium: 10,
+  large: 15,
+};
 
 const COMMON_BLOCKED_TERMS = [
   'pornografia',
@@ -47,13 +53,24 @@ const BLOCKED_TERMS: Record<Audience, readonly string[]> = {
     'secuestro',
     'demonio',
     'infierno',
+    'terror',
+    'horror',
+    'pesadilla',
     'sexo',
     'desnudo',
     'droga',
     'alcohol',
     'suicidio',
   ],
-  teen: [...COMMON_BLOCKED_TERMS, 'sexo', 'desnudo', 'droga', 'suicidio'],
+  teen: [
+    ...COMMON_BLOCKED_TERMS,
+    'sexo',
+    'erotico',
+    'porno',
+    'desnudo',
+    'droga',
+    'suicidio',
+  ],
   adult: [...COMMON_BLOCKED_TERMS],
 };
 
@@ -93,16 +110,34 @@ class GeneratedBookPayloadDto {
   pages!: GeneratedPagePayloadDto[];
 }
 
+export interface BookValidationContext {
+  storySize: StorySize;
+  audience: Audience;
+  style: string;
+  protagonist: string;
+  scenery: string;
+  mission: string;
+  imagesEnabled: boolean;
+}
+
 export interface BookInputToModerate {
   protagonist: string;
   scenery: string;
   mission: string;
+  style: string;
   customStructure?: string;
+  dedication?: {
+    to: string;
+    reason?: string;
+  };
 }
 
 @Injectable()
 export class BookOutputValidator {
-  validate(payload: unknown, audience: Audience): GeneratedBookDto {
+  validate(
+    payload: unknown,
+    context: BookValidationContext,
+  ): GeneratedBookDto {
     if (typeof payload !== 'object' || payload === null) {
       throw invalidOutput();
     }
@@ -118,21 +153,46 @@ export class BookOutputValidator {
       throw invalidOutput();
     }
 
-    if (dto.pages.some((page) => page.imagePrompt.trim().length === 0)) {
+    if (dto.title.trim().length === 0) {
       throw invalidOutput();
     }
 
-    this.assertSequentialPages(dto.pages);
-    this.assertTotalChars(dto.pages);
+    if (dto.dedication !== undefined && dto.dedication.trim().length === 0) {
+      throw invalidOutput();
+    }
+
+    for (const page of dto.pages) {
+      if (page.content.trim().length === 0) {
+        throw invalidOutput();
+      }
+
+      if (page.imagePrompt.trim().length === 0) {
+        throw invalidOutput();
+      }
+    }
+
+    // Moderation runs before structural page-count checks so blocked content
+    // is always reported as 422 CONTENT_BLOCKED (SPEC-038 S5/S9).
     this.assertNoBlockedTerms(
       [
         dto.title,
         dto.dedication ?? '',
         ...dto.pages.map((page) => `${page.content} ${page.imagePrompt ?? ''}`),
       ],
-      audience,
+      context.audience,
       'CONTENT_BLOCKED',
     );
+
+    const expectedPages = BOOK_PAGE_COUNT[context.storySize];
+
+    if (dto.pages.length !== expectedPages) {
+      throw invalidOutput();
+    }
+
+    this.assertSequentialPages(dto.pages);
+    this.assertTotalChars(dto.pages);
+    this.assertRequiredValuesPresent(dto.pages, context);
+    this.assertStyleInImagePrompts(dto.pages, context);
 
     return {
       title: dto.title,
@@ -146,16 +206,22 @@ export class BookOutputValidator {
     };
   }
 
-  assertInputAllowed(input: BookInputToModerate, audience: Audience): void {
+  assertInputAllowed(
+    input: BookInputToModerate,
+    audience: Audience,
+  ): void {
     this.assertNoBlockedTerms(
       [
         input.protagonist,
         input.scenery,
         input.mission,
+        input.style,
         input.customStructure ?? '',
+        input.dedication?.to ?? '',
+        input.dedication?.reason ?? '',
       ],
       audience,
-      'INVALID_REQUEST',
+      'CONTENT_BLOCKED',
     );
   }
 
@@ -175,10 +241,44 @@ export class BookOutputValidator {
     }
   }
 
+  private assertRequiredValuesPresent(
+    pages: GeneratedPagePayloadDto[],
+    context: BookValidationContext,
+  ): void {
+    const contents = normalize(pages.map((page) => page.content).join(' '));
+
+    for (const required of [
+      context.protagonist,
+      context.scenery,
+      context.mission,
+    ]) {
+      const needle = normalize(required);
+
+      if (needle.length === 0 || !contents.includes(needle)) {
+        throw invalidOutput();
+      }
+    }
+  }
+
+  private assertStyleInImagePrompts(
+    pages: GeneratedPagePayloadDto[],
+    context: BookValidationContext,
+  ): void {
+    if (!context.imagesEnabled) return;
+
+    const style = normalize(context.style);
+
+    for (const page of pages) {
+      if (style.length === 0 || !normalize(page.imagePrompt).includes(style)) {
+        throw invalidOutput();
+      }
+    }
+  }
+
   private assertNoBlockedTerms(
     parts: string[],
     audience: Audience,
-    code: 'CONTENT_BLOCKED' | 'INVALID_REQUEST',
+    code: 'CONTENT_BLOCKED',
   ): void {
     const text = normalize(parts.join(' '));
     const blocked = BLOCKED_TERMS[audience]
@@ -207,7 +307,9 @@ function normalize(text: string): string {
   return text
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function escapeRegExp(text: string): string {

@@ -1,6 +1,7 @@
 import { CallHandler, ExecutionContext } from '@nestjs/common';
 import type { Response } from 'express';
-import { lastValueFrom, of } from 'rxjs';
+import { from, lastValueFrom, of, throwError } from 'rxjs';
+import { AiErrorException } from '../errors/ai-error.exception';
 import type { AuthenticatedRequest } from '../guards/supabase-auth.guard';
 import { InMemoryIdempotencyStore } from '../idempotency/in-memory-idempotency.store';
 import { IdempotencyInterceptor } from './idempotency.interceptor';
@@ -118,5 +119,109 @@ describe('IdempotencyInterceptor', () => {
     );
 
     await expect(lastValueFrom(otherUser)).resolves.toEqual({ jobId: 'job-2' });
+  });
+
+  it('coalesces concurrent retries with the same key and payload into one execution', async () => {
+    const localInterceptor = new IdempotencyInterceptor(
+      new InMemoryIdempotencyStore(),
+    );
+    const key = 'concurrent-key-1';
+    let release!: (value: unknown) => void;
+    const gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    let startedResolve!: () => void;
+    const started = new Promise<void>((resolve) => {
+      startedResolve = resolve;
+    });
+    const handle = jest.fn(() => {
+      startedResolve();
+      return from(gate.then(() => ({ jobId: 'job-1' })));
+    });
+    const handler: CallHandler<unknown> = { handle };
+
+    const { context: firstContext } = buildContext({ a: 1 }, key);
+    const { context: secondContext } = buildContext({ a: 1 }, key);
+    const first = localInterceptor.intercept(firstContext, handler);
+    await started;
+    const second = localInterceptor.intercept(secondContext, handler);
+    release({ jobId: 'job-1' });
+
+    const [firstObservable, secondObservable] = await Promise.all([
+      first,
+      second,
+    ]);
+    await expect(lastValueFrom(firstObservable)).resolves.toEqual({
+      jobId: 'job-1',
+    });
+    await expect(lastValueFrom(secondObservable)).resolves.toEqual({
+      jobId: 'job-1',
+    });
+    expect(handle).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects a concurrent retry with the same key and a different payload', async () => {
+    const localInterceptor = new IdempotencyInterceptor(
+      new InMemoryIdempotencyStore(),
+    );
+    const key = 'concurrent-key-2';
+    let release!: (value: unknown) => void;
+    const gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    let startedResolve!: () => void;
+    const started = new Promise<void>((resolve) => {
+      startedResolve = resolve;
+    });
+    const handle = jest.fn(() => {
+      startedResolve();
+      return from(gate.then(() => ({ jobId: 'job-1' })));
+    });
+    const handler: CallHandler<unknown> = { handle };
+
+    const { context: firstContext } = buildContext({ a: 1 }, key);
+    const { context: secondContext } = buildContext({ a: 2 }, key);
+    const first = localInterceptor.intercept(firstContext, handler);
+    await started;
+
+    await expect(
+      localInterceptor.intercept(secondContext, handler),
+    ).rejects.toMatchObject({ code: 'IDEMPOTENCY_KEY_REUSED' });
+
+    release({ jobId: 'job-1' });
+    const firstObservable = await first;
+    await expect(lastValueFrom(firstObservable)).resolves.toEqual({
+      jobId: 'job-1',
+    });
+    expect(handle).toHaveBeenCalledTimes(1);
+  });
+
+  it('replays a stored error response for the same key and payload', async () => {
+    const localInterceptor = new IdempotencyInterceptor(
+      new InMemoryIdempotencyStore(),
+    );
+    const key = 'failed-key-1';
+    const handle = jest.fn(() =>
+      throwError(
+        () =>
+          new AiErrorException(
+            502,
+            'INVALID_OUTPUT',
+            'The provider returned an invalid book',
+          ),
+      ),
+    );
+    const handler: CallHandler<unknown> = { handle };
+    const { context: firstContext } = buildContext({ a: 1 }, key);
+
+    await expect(
+      localInterceptor.intercept(firstContext, handler),
+    ).rejects.toMatchObject({ code: 'INVALID_OUTPUT' });
+
+    const { context: replayContext } = buildContext({ a: 1 }, key);
+    await expect(
+      localInterceptor.intercept(replayContext, handler),
+    ).rejects.toMatchObject({ code: 'INVALID_OUTPUT' });
+    expect(handle).toHaveBeenCalledTimes(1);
   });
 });

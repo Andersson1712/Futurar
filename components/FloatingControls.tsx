@@ -237,13 +237,13 @@ const FloatingControls: React.FC<FloatingControlsProps> = ({ onGoToMenu }) => {
     return (
         <div
             ref={menuRef}
-            className="fixed bottom-6 right-6 z-50 print:hidden"
+            className="floating-controls fixed bottom-6 right-6 z-50 print:hidden"
             data-no-scan="true"
         >
             {/* Modal backdrop: blocks the UI behind without closing the dialog */}
             {isOpen && (
                 <div
-                    className="fixed inset-0 z-40 bg-black/40"
+                    className="floating-backdrop fixed inset-0 z-40 bg-black/40"
                     aria-hidden="true"
                     onPointerDown={(e) => {
                         e.preventDefault();
@@ -257,7 +257,7 @@ const FloatingControls: React.FC<FloatingControlsProps> = ({ onGoToMenu }) => {
                 ref={toggleButtonRef}
                 onClick={handleToggle}
                 className={`
-          size-14 md:size-16 rounded-full shadow-2xl flex items-center justify-center
+          floating-fab size-14 md:size-16 rounded-full shadow-2xl flex items-center justify-center
           transition-all duration-300 transform hover:scale-110
           ${isPaused
                         ? 'bg-amber-500 animate-pulse'
@@ -276,7 +276,7 @@ const FloatingControls: React.FC<FloatingControlsProps> = ({ onGoToMenu }) => {
 
             {/* Pause indicator badge */}
             {isPaused && !isOpen && (
-                <div className="absolute -top-2 -left-2 bg-amber-500 text-white text-xs font-bold px-2 py-1 rounded-full animate-bounce">
+                <div className="floating-badge absolute -top-2 -left-2 bg-amber-500 text-white text-xs font-bold px-2 py-1 rounded-full animate-bounce">
                     PAUSA
                 </div>
             )}
@@ -289,7 +289,7 @@ const FloatingControls: React.FC<FloatingControlsProps> = ({ onGoToMenu }) => {
                     aria-modal="true"
                     aria-label={t('controls.title')}
                     className={`
-            absolute bottom-20 right-0 z-50 w-64 md:w-72
+            floating-popup absolute bottom-20 right-0 z-50 w-64 md:w-72
             bg-slate-900/95 backdrop-blur-xl rounded-2xl
             border border-white/10 shadow-2xl
             transform transition-all duration-300 origin-bottom-right
@@ -297,7 +297,7 @@ const FloatingControls: React.FC<FloatingControlsProps> = ({ onGoToMenu }) => {
           `}
                 >
                     {/* Header */}
-                    <div className="px-4 py-3 border-b border-white/10">
+                    <div className="floating-popup-header px-4 py-3 border-b border-white/10">
                         <h3 className="text-white font-bold text-sm flex items-center gap-2">
                             <span className="material-symbols-outlined text-lg text-primary">accessibility_new</span>
                             {t('controls.title')}

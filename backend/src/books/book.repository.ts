@@ -1,3 +1,5 @@
+import type { Audience, StorySize } from '../ai/domain/book-generation.types';
+
 export const BOOK_REPOSITORY = Symbol('BOOK_REPOSITORY');
 
 export const DEDICATION_POSITIONS = ['start', 'end'] as const;
@@ -21,8 +23,9 @@ export interface BookStoryConfig {
   scenery: string;
   mission: string;
   style: string;
-  storySize?: string;
-  audience?: string;
+  storySize?: StorySize;
+  audience?: Audience;
+  customStructure?: string;
 }
 
 export interface BookSnapshot {
@@ -37,9 +40,9 @@ export interface BookAudit {
   model: string;
   inputTokens?: number;
   outputTokens?: number;
-  // SPEC-033: per-response provider cost in USD (OpenRouter `usage.cost`).
-  // Absent for providers that report no cost (Gemini default path).
-  costUsd?: number;
+  // SPEC-033/038: per-response provider cost in USD (text + images).
+  // Explicit null for providers that report no cost (Gemini default path).
+  costUsd?: number | null;
   imageCount: number;
   generationJobId?: string;
   createdBy: string;

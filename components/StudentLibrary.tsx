@@ -247,7 +247,7 @@ const StudentLibrary: React.FC<StudentLibraryProps> = ({
     // Loading state
     if (isLoading || openingId) {
         return (
-            <div className="w-full max-w-4xl mx-auto text-center py-16">
+            <div className="library-state w-full max-w-4xl mx-auto text-center py-16">
                 <span className="material-symbols-outlined text-6xl text-primary animate-spin">
                     progress_activity
                 </span>
@@ -269,7 +269,7 @@ const StudentLibrary: React.FC<StudentLibraryProps> = ({
     // Error state
     if (error) {
         return (
-            <div className="w-full max-w-4xl mx-auto text-center py-16">
+            <div className="library-state w-full max-w-4xl mx-auto text-center py-16">
                 <span className="material-symbols-outlined text-6xl text-red-400">error</span>
                 <p className="mt-4 text-lg text-red-400" role="alert">{error}</p>
                 <button
@@ -285,7 +285,7 @@ const StudentLibrary: React.FC<StudentLibraryProps> = ({
     // Empty state
     if (entries.length === 0) {
         return (
-            <div className="w-full max-w-4xl mx-auto text-center py-16">
+            <div className="library-state w-full max-w-4xl mx-auto text-center py-16">
                 <div className="mb-8">
                     <span className="material-symbols-outlined text-8xl text-gray-600">
                         library_books
@@ -309,6 +309,7 @@ const StudentLibrary: React.FC<StudentLibraryProps> = ({
     }
 
     return (
+        <div className="library-shell">
         <FocusStage
             options={storyOptions}
             onSelect={handleSelect}
@@ -322,7 +323,7 @@ const StudentLibrary: React.FC<StudentLibraryProps> = ({
             studentName={studentName}
             descriptionFor={(opt) => opt.description}
             stageTop={
-                <div className="mt-4 flex flex-col items-center gap-3">
+                <div className="library-toolbar mt-4 flex flex-col items-center gap-3">
                     <p className="text-base text-slate-400">
                         {visibleEntries.length}{' '}
                         {visibleEntries.length === 1 ? 'cuento' : 'cuentos'} guardados
@@ -345,6 +346,7 @@ const StudentLibrary: React.FC<StudentLibraryProps> = ({
                 </div>
             }
         />
+        </div>
     );
 };
 

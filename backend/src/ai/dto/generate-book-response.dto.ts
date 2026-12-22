@@ -31,6 +31,15 @@ export class JobStatusDto {
   @ApiPropertyOptional({ type: AiErrorDto })
   error?: AiErrorDto;
 
+  @ApiPropertyOptional()
+  inputTokens?: number;
+
+  @ApiPropertyOptional()
+  outputTokens?: number;
+
+  @ApiPropertyOptional({ nullable: true })
+  costUsd?: number | null;
+
   @ApiProperty()
   createdAt!: string;
 

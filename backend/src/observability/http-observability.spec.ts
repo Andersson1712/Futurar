@@ -9,7 +9,6 @@ import { validateEnv } from '../config/env.validation';
 import { REDIS_CLIENT } from '../common/redis/redis-client';
 import { RedisModule } from '../common/redis/redis.module';
 import { SupabaseModule } from '../supabase/supabase.module';
-import { REDIS_CLIENT } from '../common/redis/redis-client';
 import { CORRELATION_ID_HEADER } from './correlation-id';
 import { ObservabilityModule } from './observability.module';
 

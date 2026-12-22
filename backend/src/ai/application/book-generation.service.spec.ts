@@ -4,6 +4,7 @@ import type { JobRecord, JobRepository } from '../../jobs/job.repository';
 import { BookGenerationService } from './book-generation.service';
 import { BookOutputValidator } from './book-output.validator';
 import type { BookGenerationCommand } from './book-generation.use-case';
+import type { ProfileSettingsProvider } from '../../profiles/profile-settings.provider';
 
 const COMMAND: BookGenerationCommand = {
   protagonist: 'Un dragón curioso',
@@ -27,7 +28,11 @@ function buildJob(overrides: Partial<JobRecord> = {}): JobRecord {
 }
 
 function buildService(
-  options: { current?: JobRecord; found?: JobRecord } = {},
+  options: {
+    current?: JobRecord;
+    found?: JobRecord;
+    defaults?: { storySize?: 'small' | 'medium' | 'large'; audience?: 'child' | 'teen' | 'adult' };
+  } = {},
 ) {
   const create = jest.fn().mockResolvedValue(buildJob());
   const findById = jest
@@ -37,13 +42,18 @@ function buildService(
   const enqueue = jest.fn().mockResolvedValue(undefined);
   const jobs = { create, findById, find } as unknown as JobRepository;
   const queue = { enqueue } as unknown as JobQueue;
+  const getBookDefaults = jest.fn().mockResolvedValue(options.defaults ?? {});
+  const profileSettings = {
+    getBookDefaults,
+  } as unknown as ProfileSettingsProvider;
   const service = new BookGenerationService(
     new BookOutputValidator(),
     jobs,
     queue,
+    profileSettings,
   );
 
-  return { service, create, findById, find, enqueue };
+  return { service, create, findById, find, enqueue, getBookDefaults };
 }
 
 describe('BookGenerationService', () => {
@@ -87,9 +97,48 @@ describe('BookGenerationService', () => {
         ...COMMAND,
         mission: 'Quiere matar al ogro',
       }),
-    ).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+    ).rejects.toMatchObject({ code: 'CONTENT_BLOCKED' });
     expect(create).not.toHaveBeenCalled();
     expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it('uses the profile audience for input moderation when the request omits it', async () => {
+    const childProfile = buildService({ defaults: { audience: 'child' } });
+    await expect(
+      childProfile.service.requestGeneration({
+        ...COMMAND,
+        profileId: 'student-1',
+        audience: undefined,
+        mission: 'Quiere matar al ogro',
+      }),
+    ).rejects.toMatchObject({ code: 'CONTENT_BLOCKED' });
+    expect(childProfile.getBookDefaults).toHaveBeenCalledWith('student-1');
+    expect(childProfile.create).not.toHaveBeenCalled();
+
+    const adultProfile = buildService({ defaults: { audience: 'adult' } });
+    await expect(
+      adultProfile.service.requestGeneration({
+        ...COMMAND,
+        profileId: 'student-1',
+        audience: undefined,
+        mission: 'Quiere matar al ogro',
+      }),
+    ).resolves.toMatchObject({ jobId: 'job-1' });
+    expect(adultProfile.create).toHaveBeenCalled();
+  });
+
+  it('lets an explicit request audience override the profile default', async () => {
+    const { service, create } = buildService({ defaults: { audience: 'adult' } });
+
+    await expect(
+      service.requestGeneration({
+        ...COMMAND,
+        profileId: 'student-1',
+        audience: 'child',
+        mission: 'Quiere matar al ogro',
+      }),
+    ).rejects.toMatchObject({ code: 'CONTENT_BLOCKED' });
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('propagates queue failures', async () => {

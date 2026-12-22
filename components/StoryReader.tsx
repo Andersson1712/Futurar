@@ -15,6 +15,12 @@ import { useDialogA11y } from '../hooks/useDialogA11y';
 import { playSelectionSound } from '../utils/audio';
 import { speak, stopSpeaking, speakOption } from '../utils/speech';
 import { t } from '../utils/messages';
+import {
+    AUDIENCE_LABEL_KEYS,
+    STORY_SIZE_LABEL_KEYS,
+    normalizeAudience,
+    normalizeStorySize,
+} from '../utils/storySettings';
 import { getChapterImage } from '../utils/images';
 import { parseStoryPages } from '../utils/bookPages';
 import { generateStoryPDF } from '../utils/pdfGenerator';
@@ -28,6 +34,9 @@ type StoryReaderProps = {
     scenery: string;
     mission: string;
     style: string;
+    storySize?: string;
+    audience?: string;
+    customStructure?: string;
     onClose: () => void;
     studentId?: string;
     persisted?: boolean;
@@ -130,6 +139,9 @@ const StoryReader: React.FC<StoryReaderProps> = ({
     scenery,
     mission,
     style,
+    storySize,
+    audience,
+    customStructure,
     onClose,
     studentId,
     persisted = false,
@@ -195,6 +207,8 @@ const StoryReader: React.FC<StoryReaderProps> = ({
         () => parseStoryPages(content, inputPages),
         [content, inputPages],
     );
+    const resolvedStorySize = normalizeStorySize(storySize);
+    const resolvedAudience = normalizeAudience(audience);
 
     const bookPages = useMemo<ReaderPage[]>(() => {
         const list: ReaderPage[] = [];
@@ -815,10 +829,10 @@ const StoryReader: React.FC<StoryReaderProps> = ({
             : t('reader.dedicationTitle');
 
     return (
-        <div className="flex min-h-[100dvh] w-full flex-col bg-gradient-to-b from-slate-900 to-slate-950">
+        <div className="reader-shell flex w-full flex-col bg-gradient-to-b from-slate-900 to-slate-950">
             {/* Header */}
-            <div className="flex items-center justify-between border-b border-white/10 bg-black/30 px-4 py-3 md:px-6">
-                <div className="flex items-center gap-3">
+            <div className="reader-header flex items-center justify-between border-b border-white/10 bg-black/30 px-4 py-3 md:px-6">
+                <div className="flex min-w-0 items-center gap-3">
                     <button
                         type="button"
                         onClick={handleClose}
@@ -828,20 +842,28 @@ const StoryReader: React.FC<StoryReaderProps> = ({
                         <span className="material-symbols-outlined text-xl" aria-hidden="true">arrow_back</span>
                     </button>
                     <div>
-                        <h1 className="max-w-[200px] truncate text-lg font-black text-white md:max-w-none md:text-xl">{title}</h1>
+                        <h1 className="reader-title text-lg font-black text-white md:text-xl">{title}</h1>
                         <p className="text-xs text-gray-400">{storyPages.length} páginas</p>
                     </div>
                 </div>
                 {isSpeaking && (
-                    <div className="flex items-center gap-2 rounded-full bg-green-500/20 px-3 py-1">
+                    <div
+                        role="status"
+                        aria-live="polite"
+                        className="flex items-center gap-2 rounded-full bg-green-500/20 px-3 py-1"
+                    >
                         <span className="material-symbols-outlined animate-pulse text-green-400" aria-hidden="true">volume_up</span>
-                        <span className="hidden text-xs font-bold text-green-400 sm:block">Leyendo...</span>
+                        <span className="text-xs font-bold text-green-400">Leyendo...</span>
                     </div>
                 )}
                 {isSaving && (
-                    <div className="flex items-center gap-2 rounded-full bg-primary/20 px-3 py-1">
+                    <div
+                        role="status"
+                        aria-live="polite"
+                        className="flex items-center gap-2 rounded-full bg-primary/20 px-3 py-1"
+                    >
                         <span className="material-symbols-outlined animate-spin text-primary" aria-hidden="true">progress_activity</span>
-                        <span className="hidden text-xs font-bold text-primary sm:block">Guardando...</span>
+                        <span className="text-xs font-bold text-primary">Guardando...</span>
                     </div>
                 )}
             </div>
@@ -860,7 +882,7 @@ const StoryReader: React.FC<StoryReaderProps> = ({
 
             {/* Save Message Toast */}
             {saveMessage && (
-                <div className={`fixed left-1/2 top-20 z-50 flex -translate-x-1/2 items-center gap-2 rounded-xl px-6 py-3 font-bold text-white shadow-lg animate-fade-in ${saveMessage.includes('Error') ? 'bg-red-500/90' : 'bg-green-500/90'
+                <div className={`reader-toast fixed left-1/2 top-20 z-50 flex -translate-x-1/2 items-center gap-2 rounded-xl px-6 py-3 font-bold text-white shadow-lg animate-fade-in ${saveMessage.includes('Error') ? 'bg-red-500/90' : 'bg-green-500/90'
                     }`}>
                     <span className="material-symbols-outlined" aria-hidden="true">
                         {saveMessage.includes('Error') ? 'error' : 'check_circle'}
@@ -869,9 +891,9 @@ const StoryReader: React.FC<StoryReaderProps> = ({
                 </div>
             )}
 
-            <div className="flex flex-1 flex-col gap-4 p-4 md:flex-row md:p-6">
+            <div className="reader-body flex flex-1 flex-col gap-4 p-4">
                 {/* Left column: storybook */}
-                <div className="flex min-w-0 flex-col md:w-3/5">
+                <div className="reader-storybook flex min-w-0 flex-col">
                     <div className="storybook-scene" aria-label={title}>
                         <button
                             type="button"
@@ -980,10 +1002,35 @@ const StoryReader: React.FC<StoryReaderProps> = ({
                     <p className="mt-1 text-center text-xs text-gray-400">
                         Misión: {mission} • Estilo: {style}
                     </p>
+                    {(resolvedStorySize || resolvedAudience) && (
+                        <p className="mt-1 flex flex-wrap items-center justify-center gap-2 text-xs text-slate-300">
+                            {resolvedStorySize && (
+                                <span>
+                                    {t('reader.bookSizeLabel', {
+                                        size: t(STORY_SIZE_LABEL_KEYS[resolvedStorySize]),
+                                    })}
+                                </span>
+                            )}
+                            {resolvedAudience && (
+                                <span>
+                                    {t('reader.bookAudienceLabel', {
+                                        audience: t(AUDIENCE_LABEL_KEYS[resolvedAudience]),
+                                    })}
+                                </span>
+                            )}
+                        </p>
+                    )}
+                    {customStructure && (
+                        <p className="mt-1 text-center text-xs text-slate-400">
+                            {t('reader.customStructureLabel', {
+                                structure: customStructure,
+                            })}
+                        </p>
+                    )}
                 </div>
 
                 {/* Right column: scanned actions */}
-                <div className="flex flex-col gap-3 md:w-2/5">
+                <div className="reader-actions flex flex-col gap-3">
                     <h2 className="mb-2 text-center text-lg font-bold text-gray-400">
                         ¿Qué deseas hacer?
                     </h2>
@@ -998,6 +1045,7 @@ const StoryReader: React.FC<StoryReaderProps> = ({
                                 {...pressProps(() => handleSelect(option.id))}
                                 disabled={isGeneratingPDF}
                                 data-active={isActive ? 'true' : 'false'}
+                                style={{ '--i': idx } as React.CSSProperties}
                                 className={`
                                     relative flex items-center gap-4 overflow-hidden rounded-2xl p-4 transition-all duration-300 md:p-5
                                     ${isActive
@@ -1052,7 +1100,7 @@ const StoryReader: React.FC<StoryReaderProps> = ({
             {/* Dedication Modal (SPEC-022) */}
             {showDedicationModal && (
                 <div
-                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+                    className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
                     role="presentation"
                 >
                     <div
@@ -1060,7 +1108,7 @@ const StoryReader: React.FC<StoryReaderProps> = ({
                         role="dialog"
                         aria-modal="true"
                         aria-labelledby="dedication-title"
-                        className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-600 bg-slate-800 p-6 text-white"
+                        className="modal-surface modal-surface--scroll max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-600 bg-slate-800 p-6 text-white"
                     >
                         <h2
                             id="dedication-title"

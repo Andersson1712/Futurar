@@ -7,6 +7,7 @@ import {
 } from './backendApi';
 import type {
   Audience,
+  BookDedicationPayload,
   JobStatusPayload,
   StorySize,
 } from './bookTypes';
@@ -16,13 +17,29 @@ export interface BookGenerationInput {
   scenery: string;
   mission: string;
   style: string;
-  storySize: StorySize;
+  storySize?: StorySize;
   customStructure?: string;
   audience?: Audience;
+  dedication?: BookDedicationPayload;
   profileId?: string;
 }
 
+export interface RequestBookGenerationOptions {
+  /**
+   * Marks the start of a brand-new generation so an identical payload gets a
+   * fresh Idempotency-Key. Ordinary retries keep the active key.
+   */
+  newGeneration?: boolean;
+}
+
 export const JOB_POLL_INTERVAL_MS = 2000;
+
+interface ActiveBookRequest {
+  fingerprint: string;
+  idempotencyKey: string;
+}
+
+let activeBookRequest: ActiveBookRequest | undefined;
 
 export function createIdempotencyKey(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
@@ -32,13 +49,67 @@ export function createIdempotencyKey(): string {
   return `key-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
+export function resetBookGenerationIdempotency(): void {
+  activeBookRequest = undefined;
+}
+
+/**
+ * SPEC-038: omit blank optional fields so backend defaults apply, and keep
+ * non-blank values verbatim.
+ */
+export function normalizeBookGenerationInput(
+  input: BookGenerationInput,
+): BookGenerationInput {
+  const body: BookGenerationInput = {
+    protagonist: input.protagonist,
+    scenery: input.scenery,
+    mission: input.mission,
+    style: input.style,
+  };
+
+  if (input.storySize) body.storySize = input.storySize;
+  if (input.audience) body.audience = input.audience;
+  if (input.customStructure && input.customStructure.trim().length > 0) {
+    body.customStructure = input.customStructure;
+  }
+  if (input.dedication && input.dedication.to.trim().length > 0) {
+    body.dedication = {
+      to: input.dedication.to,
+      ...(input.dedication.reason &&
+      input.dedication.reason.trim().length > 0
+        ? { reason: input.dedication.reason }
+        : {}),
+      position: input.dedication.position,
+    };
+  }
+  if (input.profileId) body.profileId = input.profileId;
+
+  return body;
+}
+
 export async function requestBookGeneration(
   input: BookGenerationInput,
+  options: RequestBookGenerationOptions = {},
 ): Promise<{ jobId: string; status: string }> {
+  const body = normalizeBookGenerationInput(input);
+  const fingerprint = JSON.stringify(body);
+  let idempotencyKey: string;
+
+  if (
+    !options.newGeneration &&
+    activeBookRequest &&
+    activeBookRequest.fingerprint === fingerprint
+  ) {
+    idempotencyKey = activeBookRequest.idempotencyKey;
+  } else {
+    idempotencyKey = createIdempotencyKey();
+    activeBookRequest = { fingerprint, idempotencyKey };
+  }
+
   return apiFetch('/api/v1/ai/books/generate', {
     method: 'POST',
-    headers: { 'Idempotency-Key': createIdempotencyKey() },
-    body: JSON.stringify(input),
+    headers: { 'Idempotency-Key': idempotencyKey },
+    body: JSON.stringify(body),
   });
 }
 
