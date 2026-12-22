@@ -8,4 +8,6 @@ export interface BookStorage {
    * service-role client bypasses RLS; rejects when storage is unavailable.
    */
   download(path: string): Promise<Buffer>;
+  /** SPEC-038: best-effort cleanup of uploaded images on persistence failure. */
+  remove(paths: string[]): Promise<void>;
 }

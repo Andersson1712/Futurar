@@ -5,8 +5,10 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
 } from 'class-validator';
+import type { Audience, StorySize } from '../../ai/domain/book-generation.types';
 import { GeneratedPageDto } from '../../ai/dto/generated-book.dto';
 import {
   DEDICATION_POSITIONS,
@@ -67,6 +69,15 @@ export class BookDetailDto {
   @ApiProperty()
   style!: string;
 
+  @ApiPropertyOptional({ enum: ['small', 'medium', 'large'] })
+  storySize?: StorySize;
+
+  @ApiPropertyOptional({ enum: ['child', 'teen', 'adult'] })
+  audience?: Audience;
+
+  @ApiPropertyOptional()
+  customStructure?: string;
+
   @ApiProperty()
   version!: number;
 
@@ -87,6 +98,7 @@ export class SaveDedicationDto {
   @ApiProperty({ maxLength: 80 })
   @IsString()
   @IsNotEmpty()
+  @Matches(/\S/, { message: 'to must not be blank' })
   @MaxLength(80)
   to!: string;
 
