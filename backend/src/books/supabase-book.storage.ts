@@ -16,6 +16,10 @@ interface DownloadResponse {
   error: unknown;
 }
 
+interface RemoveResponse {
+  error: unknown;
+}
+
 export class SupabaseBookStorage implements BookStorage {
   constructor(
     private readonly supabaseService: SupabaseService,
@@ -57,6 +61,18 @@ export class SupabaseBookStorage implements BookStorage {
     }
 
     return Buffer.from(await response.data.arrayBuffer());
+  }
+
+  async remove(paths: string[]): Promise<void> {
+    if (paths.length === 0) return;
+
+    const response = (await this.client()
+      .storage.from(this.bucket)
+      .remove(paths)) as unknown as RemoveResponse;
+
+    if (response.error) {
+      throw storageUnavailable();
+    }
   }
 
   private client() {

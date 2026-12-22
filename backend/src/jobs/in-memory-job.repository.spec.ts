@@ -65,6 +65,33 @@ describe('InMemoryJobRepository', () => {
     });
   });
 
+  it('records tokens and cost, including explicit null cost (SPEC-038 S11)', async () => {
+    const repository = new InMemoryJobRepository();
+    const job = await repository.create({ userId: 'user-1', request: REQUEST });
+
+    await repository.recordUsage(job.id, {
+      inputTokens: 100,
+      outputTokens: 200,
+      costUsd: 0.0042,
+    });
+    await expect(repository.findById(job.id)).resolves.toMatchObject({
+      inputTokens: 100,
+      outputTokens: 200,
+      costUsd: 0.0042,
+    });
+
+    await repository.recordUsage(job.id, {
+      inputTokens: 10,
+      outputTokens: 20,
+      costUsd: null,
+    });
+    await expect(repository.findById(job.id)).resolves.toMatchObject({
+      inputTokens: 10,
+      outputTokens: 20,
+      costUsd: null,
+    });
+  });
+
   it('expires jobs after the TTL', async () => {
     const repository = new InMemoryJobRepository();
     const job = await repository.create({ userId: 'user-1', request: REQUEST });

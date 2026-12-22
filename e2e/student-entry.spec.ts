@@ -29,6 +29,8 @@ test.describe('student entry without login (SPEC-024)', () => {
     await page.locator('[data-option]', { hasText: 'Un bosque' }).click();
     await page.locator('[data-option]', { hasText: 'Una estrella' }).click();
     await page.locator('[data-option]', { hasText: 'Acuarela' }).click();
+    await expect(page.getByText('Personalizá tu cuento')).toBeVisible();
+    await page.getByRole('button', { name: 'Crear cuento' }).click();
 
     // SPEC-024: the UI never parks on the GENERATING spinner, so asserting that
     // the transient frame was visible is a race; assert the settled state.

@@ -44,33 +44,59 @@ describe('PromptBuilderService', () => {
     expect(adult.systemInstruction).toContain('personas adultas');
   });
 
-  it('includes the custom structure when provided and omits it when blank', () => {
+  it('injects protagonist, scenery and mission verbatim and requires them in page content', () => {
+    const result = builder.build(BASE_COMMAND);
+
+    expect(result.prompt).toContain('Un dragón curioso');
+    expect(result.prompt).toContain('Un bosque mágico');
+    expect(result.prompt).toContain('Encontrar la estrella perdida');
+    expect(result.prompt).toContain('contenido de las páginas');
+  });
+
+  it('requires the selected style in every imagePrompt only when images are enabled', () => {
+    const withoutImages = builder.build(BASE_COMMAND, {
+      imagesEnabled: false,
+    });
+    const withImages = builder.build(BASE_COMMAND, { imagesEnabled: true });
+
+    expect(withoutImages.prompt).toContain('Acuarela');
+    expect(withoutImages.prompt).not.toContain('cada imagePrompt');
+    expect(withImages.prompt).toContain('Acuarela');
+    expect(withImages.prompt).toContain('imagePrompt');
+    expect(withImages.prompt).toContain('estilo visual elegido');
+  });
+
+  it('includes a non-blank custom structure verbatim and omits blank ones', () => {
     const withStructure = builder.build({
       ...BASE_COMMAND,
-      customStructure: 'Comenzar en la luna',
+      customStructure: '  Comenzar en la luna  ',
     });
     const blankStructure = builder.build({
       ...BASE_COMMAND,
       customStructure: '   ',
     });
 
-    expect(withStructure.prompt).toContain('Comenzar en la luna');
+    expect(withStructure.prompt).toContain('  Comenzar en la luna  ');
     expect(blankStructure.prompt).not.toContain('Estructura adicional');
+    expect(blankStructure.prompt).toContain('arco completo');
   });
 
-  it('includes the dedication with its position', () => {
-    const start = builder.build({
+  it('includes the dedication with optional reason and position', () => {
+    const withReason = builder.build({
       ...BASE_COMMAND,
       dedication: { to: 'Abuela', reason: 'su cumpleaños', position: 'start' },
     });
-    const end = builder.build({
+    const withoutReason = builder.build({
       ...BASE_COMMAND,
-      dedication: { to: 'Abuela', reason: 'su cumpleaños', position: 'end' },
+      dedication: { to: 'Abuela', reason: '', position: 'end' },
     });
 
-    expect(start.prompt).toContain('dedicada a "Abuela"');
-    expect(start.prompt).toContain('al comienzo');
-    expect(end.prompt).toContain('al final');
+    expect(withReason.prompt).toContain('dedicada a "Abuela"');
+    expect(withReason.prompt).toContain('su cumpleaños');
+    expect(withReason.prompt).toContain('al comienzo');
+    expect(withoutReason.prompt).toContain('dedicada a "Abuela"');
+    expect(withoutReason.prompt).not.toContain('porque ""');
+    expect(withoutReason.prompt).toContain('al final');
   });
 
   it('asks for JSON-only output', () => {

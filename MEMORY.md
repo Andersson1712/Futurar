@@ -5,22 +5,22 @@
 ## Current State
 - MVP: accessible creation for severe motor disabilities, switch or direct input; frontend AI REMOVED (SPEC-001), generation gated by `AI_ENDPOINTS_ENABLED` until key rotation.
 - SPEC-002→036 done (Nest 12 AI backend, jobs/SSE, persistence, a11y, tests/CI, encrypted keys, profiles/contacts, actions/limits, 4 verticals, exports, OpenRouter, teacher identity, per-student columns/modules, provider/model/TTS + narration, FocusStage).
-- SPEC-037 done on `feat/spec-037-book-experience` (not merged): story detail uses FocusStage, PDF asks dedication choice, dialog focus fix, animated storybook reader with real pages/images, `book/v2` prompt + per-page image prompts. Local checks green: frontend 204 unit + 41 e2e (1 skipped), backend 429 unit + 60 e2e, typecheck/build/lint.
+- SPEC-037 done (`feat/spec-037-book-experience`, unmerged). SPEC-038/039 implemented on `feat/spec-038-ts71-book-contract`: TS 7.1.2 root+backend; atomic book contract (5/10/15 pages, options/style/audience/dedication/defaults validation, 502/422, idempotency, tokens/cost, migration 0017); mobile-first UI container queries/transitions + Playwright mobile/screenshots. Local: root typecheck + 221 unit + 65 e2e (1 skipped) + build + check:supabase; backend typecheck/build + 463 unit + 71 e2e + lint.
 
 ## Architecture Decisions
 - Nest backend owns AI/data; frontend uses Supabase Auth only. Ports `src/ai/domain/ports`, adapters `…/gemini`/`…/openrouter`.
 - Teacher identity DB-owned (SPEC-034, trigger migration 0015); RLS OFF on `teachers`/`stories`/`usage_sessions` by owner decision.
 - `/api/v1` + Swagger (off in prod); AiError envelope; Idempotency-Key; SSE with header auth; `check:supabase` blocks imports and `.from(`/`.rpc(`.
 - `QUEUE_DRIVER=inline|bullmq` (bullmq + `REDIS_URL`); jobs in Supabase with in-memory fallback; retries 3× exponential + circuit breaker.
-- Books in `books`/`book_versions` (idempotent by job id, audit, soft delete); images optional in private `book-images` bucket when `BOOK_IMAGES_ENABLED=true`, signed on read.
+- Books in `books`/`book_versions` (atomic `save_book_with_version` RPC migration 0017, idempotent by job id, audit tokens/cost, soft delete); images optional in private `book-images` bucket when `BOOK_IMAGES_ENABLED=true`, signed on read.
 - Frontend `backendApi` + `bookGeneration` (SSE/poll); library merges backend books (legacy stories read-only). `Story`/`StoryConfig`/`progressStore` carry optional `StoryPage[]`; `bookMappers` keeps backend pages; `utils/bookPages` normalizes + legacy fallback.
 - Prompts versioned: current `book/v2` (arc, character bible, mandatory 500-char `imagePrompt`; v1 kept for audit); images 4:3 / 2K, tenant/vertical routed, fail-soft. `utils/pdfGenerator` renders cover + dedication + real pages/images.
-- StoryDetail uses `FocusStage`; `StoryReader` storybook (cover open, page turns, paper pages, image fallback, `Página X de Y` aria-live/speech); CSS in `index.html`.
-- NestJS 12 + TS 6 (ESM; Jest needs `NODE_OPTIONS=--experimental-vm-modules`). UI es-AR; SDD; a11y WCAG 2.2 AA.
+- StoryDetail uses `FocusStage`; `StoryReader` storybook (cover open, page turns, paper pages, image fallback, `Página X de Y` aria-live/speech); CSS in `index.html` is mobile-first with named container queries, safe areas, 44px targets, transform/opacity motion, reduced-motion/contrast fallbacks.
+- NestJS 12 + TS 7.1.2 (ESM; backend build `tsc -p tsconfig.build.json`, Jest via `@swc/jest` decorators metadata, lint `oxlint`; root `tsc --noEmit` strict). UI es-AR; SDD; a11y WCAG 2.2 AA.
 - Integration `dev`; feature branch from dev + PR to dev; `main` frozen/protected. No commit directly to main/dev.
 
 ## Learnings / Edge Cases
-- TS 6: explicit `rootDir`/`types`, no `baseUrl`, `import type` in decorated signatures (TS1272). Swagger before `app.listen`; raw bullmq needs Redis ping + `maxRetriesPerRequest: null`.
+- TS 7.1.2: strict checks by default; native compiler ~8-12× faster and ~4-5× less memory vs TS 5.8/6.0.3. `ts-jest`/`typescript-eslint`/Nest CLI bundle TS6 incompatible — use `@swc/jest` + `oxlint` + direct `tsc`. Swagger needs `app.listen` order; raw bullmq needs Redis ping + `maxRetriesPerRequest: null`.
 - Supabase JS untyped here: cast responses; storage paths use job id; signed URLs never persisted.
 - Gemini TTS lacks es-AR (default es-419); models gemini-3.8-flash / gemini-3.1-flash-image / gemini-3.8-flash-tts.
 - Dialog a11y: `useDialogA11y` reads `onClose` via ref (inline callbacks safe, typing never steals focus) + optional `initialFocusRef`; scan paused while dialogs open.
@@ -38,8 +38,8 @@
 - Backend books have structured pages (no `CAPÍTULO` markers); never split them as chapters — use `pages` / `parseStoryPages`.
 
 ## Next Steps
-- [ ] Owner: rotate key; create private `book-images` bucket + set `BOOK_IMAGES_ENABLED=true` in prod (needed for page illustrations; existing books not retroactive); `AI_SECRETS_MASTER_KEY`; `LOG_LEVEL=info`; apply migrations 0011+0012+0015+0016 on non-local DBs.
-- [x] SPEC-029B/C, 032, 031, 031B, 033D, 033B, 034, 035, FocusStage, 036 merged. SPEC-037 implemented locally; PR to `dev` pending.
+- [ ] Owner: rotate key; create private `book-images` bucket + set `BOOK_IMAGES_ENABLED=true` in prod (needed for page illustrations; existing books not retroactive); `AI_SECRETS_MASTER_KEY`; `LOG_LEVEL=info`; apply migrations 0011+0012+0015+0016+0017 on non-local DBs.
+- [x] SPEC-029B/C, 032, 031, 031B, 033D, 033B, 034, 035, FocusStage, 036 merged. SPEC-037/038/039 implemented locally; PR to `dev` pending.
 - [ ] Deuda: `backend/.env.example` missing per-vertical flags/`OPENROUTER_ENABLED`/`LOG_LEVEL` — blocked by sensitive-path guard; owner plan needed; real list in `env.validation.ts`.
-- Local stack (Linux): supabase CLI 3.6.0 in `supabase/` (API 54321, DB 54322, Studio 54323, Mailpit 54324), migrations 0000→0016; `.env` point local; teacher dev.test@futurar.local.
+- Local stack (Linux): supabase CLI 3.6.0 in `supabase/` (API 54321, DB 54322, Studio 54323, Mailpit 54324), migrations 0000→0017; `.env` point local; teacher dev.test@futurar.local.
 - Local env (Windows, outdated): POSIX `NODE_OPTIONS=` in scripts breaks cmd.exe (set `$env:NODE_OPTIONS` + `npx jest`); `ms-playwright` empty (`npx playwright install chromium`); `e2e/student-entry.spec.ts:33` spinner timeout is flaky.

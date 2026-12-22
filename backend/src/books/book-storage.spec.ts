@@ -11,7 +11,10 @@ function buildStorage(options: { hasClient?: boolean; error?: unknown } = {}) {
     data: options.error ? null : { signedUrl: 'https://signed.example/p' },
     error: options.error ?? null,
   });
-  const from = jest.fn(() => ({ upload, createSignedUrl }));
+  const remove = jest
+    .fn()
+    .mockResolvedValue({ error: options.error ?? null });
+  const from = jest.fn(() => ({ upload, createSignedUrl, remove }));
   const client = { storage: { from } };
   const supabaseService = {
     getClient: () => (options.hasClient === false ? null : client),
@@ -22,6 +25,7 @@ function buildStorage(options: { hasClient?: boolean; error?: unknown } = {}) {
     from,
     upload,
     createSignedUrl,
+    remove,
   };
 }
 
@@ -49,6 +53,29 @@ describe('SupabaseBookStorage', () => {
       'users/u/jobs/j/page-1.png',
       60,
     );
+  });
+
+  it('removes uploaded objects from the configured bucket (SPEC-038 S9)', async () => {
+    const { storage, from, remove } = buildStorage();
+
+    await storage.remove([
+      'users/u/jobs/j/page-1.png',
+      'users/u/jobs/j/page-2.png',
+    ]);
+
+    expect(from).toHaveBeenCalledWith('book-images');
+    expect(remove).toHaveBeenCalledWith([
+      'users/u/jobs/j/page-1.png',
+      'users/u/jobs/j/page-2.png',
+    ]);
+  });
+
+  it('fails with 503 on remove errors', async () => {
+    const { storage } = buildStorage({ error: new Error('nope') });
+
+    await expect(storage.remove(['path'])).rejects.toMatchObject({
+      code: 'PROVIDER_UNAVAILABLE',
+    });
   });
 
   it('fails with 503 on upload errors', async () => {
@@ -79,6 +106,9 @@ describe('DisabledBookStorage', () => {
       storage.upload('path', Buffer.from('x'), 'image/png'),
     ).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
     await expect(storage.signedUrl('path', 60)).rejects.toMatchObject({
+      code: 'PROVIDER_UNAVAILABLE',
+    });
+    await expect(storage.remove(['path'])).rejects.toMatchObject({
       code: 'PROVIDER_UNAVAILABLE',
     });
   });

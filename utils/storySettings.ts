@@ -1,9 +1,58 @@
+import type { MessageKey } from './messages';
+
 export type StorySize = 'small' | 'medium' | 'large';
+export type Audience = 'child' | 'teen' | 'adult';
+export type DedicationPosition = 'start' | 'end';
 
 export interface StorySettings {
   storySize: StorySize;
   customStructure: string;
 }
+
+export interface BookPreferences {
+  storySize: StorySize;
+  audience: Audience;
+  customStructure: string;
+  dedicationTo: string;
+  dedicationReason: string;
+  dedicationPosition: DedicationPosition;
+  storySizeFromProfile: boolean;
+  audienceFromProfile: boolean;
+  storySizeTouched: boolean;
+  audienceTouched: boolean;
+}
+
+export interface BookRequestPreferences {
+  storySize?: StorySize;
+  audience?: Audience;
+  customStructure?: string;
+  dedication?: {
+    to: string;
+    reason?: string;
+    position: DedicationPosition;
+  };
+}
+
+export const STORY_SIZES: readonly StorySize[] = ['small', 'medium', 'large'];
+export const AUDIENCES: readonly Audience[] = ['child', 'teen', 'adult'];
+
+export const STORY_SIZE_PAGES: Record<StorySize, number> = {
+  small: 5,
+  medium: 10,
+  large: 15,
+};
+
+export const STORY_SIZE_LABEL_KEYS: Record<StorySize, MessageKey> = {
+  small: 'wizard.storySizeSmall',
+  medium: 'wizard.storySizeMedium',
+  large: 'wizard.storySizeLarge',
+};
+
+export const AUDIENCE_LABEL_KEYS: Record<Audience, MessageKey> = {
+  child: 'wizard.audienceChild',
+  teen: 'wizard.audienceTeen',
+  adult: 'wizard.audienceAdult',
+};
 
 export const STORY_SETTINGS_STORAGE_KEY = 'futurar_story_config';
 
@@ -11,6 +60,72 @@ export const DEFAULT_STORY_SETTINGS: StorySettings = {
   storySize: 'medium',
   customStructure: '',
 };
+
+export function normalizeStorySize(value: unknown): StorySize | undefined {
+  return value === 'small' || value === 'medium' || value === 'large'
+    ? value
+    : undefined;
+}
+
+export function normalizeAudience(value: unknown): Audience | undefined {
+  return value === 'child' || value === 'teen' || value === 'adult'
+    ? value
+    : undefined;
+}
+
+export function initialBookPreferences(
+  settings?: {
+    book_story_size?: unknown;
+    book_audience?: unknown;
+  } | null,
+): BookPreferences {
+  const profileSize = normalizeStorySize(settings?.book_story_size);
+  const profileAudience = normalizeAudience(settings?.book_audience);
+
+  return {
+    storySize: profileSize ?? 'medium',
+    audience: profileAudience ?? 'child',
+    customStructure: '',
+    dedicationTo: '',
+    dedicationReason: '',
+    dedicationPosition: 'start',
+    storySizeFromProfile: Boolean(profileSize),
+    audienceFromProfile: Boolean(profileAudience),
+    storySizeTouched: false,
+    audienceTouched: false,
+  };
+}
+
+export function resolveBookPreferences(
+  preferences: BookPreferences,
+): BookRequestPreferences {
+  const request: BookRequestPreferences = {};
+
+  if (preferences.storySizeTouched || preferences.storySizeFromProfile) {
+    request.storySize = preferences.storySize;
+  }
+
+  if (preferences.audienceTouched || preferences.audienceFromProfile) {
+    request.audience = preferences.audience;
+  }
+
+  if (preferences.customStructure.trim().length > 0) {
+    request.customStructure = preferences.customStructure;
+  }
+
+  if (preferences.dedicationTo.trim().length > 0) {
+    request.dedication = {
+      to: preferences.dedicationTo,
+      position: preferences.dedicationPosition,
+    };
+
+    if (preferences.dedicationReason.trim().length > 0) {
+      request.dedication.reason = preferences.dedicationReason;
+    }
+  }
+
+  return request;
+}
 
 export function loadStorySettings(): StorySettings {
   try {
@@ -21,10 +136,7 @@ export function loadStorySettings(): StorySettings {
     const parsed = JSON.parse(stored) as Partial<StorySettings>;
 
     return {
-      storySize:
-        parsed.storySize === 'small' || parsed.storySize === 'large'
-          ? parsed.storySize
-          : 'medium',
+      storySize: normalizeStorySize(parsed.storySize) ?? 'medium',
       customStructure: parsed.customStructure || '',
     };
   } catch {

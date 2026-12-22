@@ -1,4 +1,5 @@
 import { normalizeStoryPages } from './bookPages';
+import { normalizeAudience, normalizeStorySize } from './storySettings';
 import type { StoryPage } from '../types';
 
 export const PROGRESS_STORAGE_KEY = 'futurar_progress_v1';
@@ -14,6 +15,12 @@ export interface ProgressConfig {
   imageUrl?: string;
   pages?: StoryPage[];
   type: 'story' | 'design' | 'presentation' | 'communication';
+  storySize?: 'small' | 'medium' | 'large';
+  audience?: 'child' | 'teen' | 'adult';
+  customStructure?: string;
+  dedicationTo?: string;
+  dedicationReason?: string;
+  dedicationPosition?: 'start' | 'end';
 }
 
 export interface ViewerProgress {
@@ -36,6 +43,7 @@ export const RESTORABLE_STEPS = [
   'SELECT_SCENERY',
   'SELECT_MISSION',
   'SELECT_STYLE',
+  'BOOK_OPTIONS',
   'STORY_DETAILS',
   'RESULT_VIEW',
 ] as const;
@@ -89,6 +97,16 @@ function normalizeConfig(value: unknown): ProgressConfig | undefined {
           : value.type === 'communication'
             ? 'communication'
             : 'story',
+    storySize: normalizeStorySize(value.storySize),
+    audience: normalizeAudience(value.audience),
+    customStructure: asString(value.customStructure),
+    dedicationTo: asString(value.dedicationTo),
+    dedicationReason: asString(value.dedicationReason),
+    dedicationPosition:
+      value.dedicationPosition === 'start' ||
+      value.dedicationPosition === 'end'
+        ? value.dedicationPosition
+        : undefined,
   };
 }
 

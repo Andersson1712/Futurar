@@ -19,9 +19,16 @@ export interface BookPrompt {
   responseJsonSchema: Record<string, unknown>;
 }
 
+export interface BookPromptOptions {
+  imagesEnabled?: boolean;
+}
+
 @Injectable()
 export class PromptBuilderService {
-  build(command: BookGenerationCommand): BookPrompt {
+  build(
+    command: BookGenerationCommand,
+    options: BookPromptOptions = {},
+  ): BookPrompt {
     const params: BookPromptParams = {
       protagonist: command.protagonist,
       scenery: command.scenery,
@@ -32,6 +39,7 @@ export class PromptBuilderService {
       dedication: command.dedication,
       audience: command.audience ?? 'child',
       language: BOOK_LANGUAGE,
+      imagesEnabled: options.imagesEnabled === true,
     };
 
     return {

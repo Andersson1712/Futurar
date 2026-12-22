@@ -14,8 +14,8 @@ import { CORRELATION_ID_HEADER } from '../src/observability/correlation-id';
 import {
   E2E_CORRELATION_ID,
   E2E_TEST_TOKEN,
-  VALID_BOOK_TITLE,
   VALID_GENERATE_BODY,
+  buildValidBookText,
   closeAiE2ETestApp,
   createAiE2ETestApp,
 } from './test-app';
@@ -39,23 +39,7 @@ interface PolledJobBody {
 
 function mockValidBook(mockTextGenerate: jest.Mock): void {
   mockTextGenerate.mockResolvedValue({
-    text: JSON.stringify({
-      title: VALID_BOOK_TITLE,
-      pages: [
-        {
-          pageNumber: 1,
-          content:
-            'Habia una vez un dragon curioso que vivia en un bosque magico.',
-          imagePrompt: 'a curious dragon in a magical forest',
-        },
-        {
-          pageNumber: 2,
-          content:
-            'El dragon encontro la estrella perdida y la devolvio al cielo.',
-          imagePrompt: 'The little dragon returns the lost star to the sky',
-        },
-      ],
-    }),
+    text: buildValidBookText({ pages: 5 }),
     model: 'e2e-mock-model',
     usage: { inputTokens: 10, outputTokens: 20 },
   });

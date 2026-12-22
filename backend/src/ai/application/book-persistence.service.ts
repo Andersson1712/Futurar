@@ -27,10 +27,25 @@ export interface PersistBookInput {
   dedication?: BookDedication;
   model: string;
   promptVersion: string;
-  // SPEC-033: OpenRouter per-response cost (USD) rides on usage; the
-  // port type has no cost slot yet, so it is read tolerantly.
-  usage?: TextGenerationUsage & { costUsd?: number };
+  usage?: TextGenerationUsage;
   generationJobId: string;
+}
+
+export interface PersistedBookUsage {
+  inputTokens?: number;
+  outputTokens?: number;
+  costUsd: number | null;
+}
+
+export interface PersistedBookResult {
+  book: GeneratedBookDto;
+  usage: PersistedBookUsage;
+}
+
+export function formatDedicationText(dedication: BookDedication): string {
+  const reason = dedication.reason?.trim() ? dedication.reason : undefined;
+
+  return reason ? `Para ${dedication.to}: ${reason}` : `Para ${dedication.to}`;
 }
 
 @Injectable()
@@ -47,6 +62,12 @@ export class BookPersistenceService {
   }
 
   async persist(input: PersistBookInput): Promise<GeneratedBookDto> {
+    return (await this.persistWithUsage(input)).book;
+  }
+
+  async persistWithUsage(
+    input: PersistBookInput,
+  ): Promise<PersistedBookResult> {
     const imagesEnabled =
       this.configService.get<boolean>('BOOK_IMAGES_ENABLED') === true;
     const ttlSeconds =
@@ -54,7 +75,10 @@ export class BookPersistenceService {
       DEFAULT_SIGNED_URL_TTL_SECONDS;
 
     const pages: StoredPage[] = [];
+    const uploadedPaths: string[] = [];
     let imageCount = 0;
+    let imageCostTotal = 0;
+    let hasImageCost = false;
 
     for (const page of input.book.pages) {
       let imagePath: string | undefined;
@@ -74,7 +98,14 @@ export class BookPersistenceService {
             tenantId: input.userId,
             vertical: 'book',
           });
+
+          if (image.usage?.costUsd !== undefined) {
+            hasImageCost = true;
+            imageCostTotal += image.usage.costUsd;
+          }
+
           await this.storage.upload(imagePath, image.data, image.mimeType);
+          uploadedPaths.push(imagePath);
           imageCount += 1;
         } catch (error) {
           imagePath = undefined;
@@ -93,33 +124,53 @@ export class BookPersistenceService {
       });
     }
 
-    const stored = await this.books.save({
-      userId: input.userId,
-      profileId: input.profileId,
-      snapshot: {
-        title: input.book.title,
-        dedication: input.book.dedication,
-        config: input.storyConfig,
-        pages,
-      },
-      // SPEC-033: costUsd has no column mapping in the TS audit type yet
-      // (migration 0010 adds `cost_usd`; repository mappings are widened
-      // by the owner). Carried at runtime so stores that persist the audit
-      // object keep it; no behavior change otherwise.
-      audit: {
-        promptVersion: input.promptVersion,
-        model: input.model,
-        inputTokens: input.usage?.inputTokens,
-        outputTokens: input.usage?.outputTokens,
-        ...(input.usage?.costUsd !== undefined
-          ? { costUsd: input.usage.costUsd }
-          : {}),
-        imageCount,
-        generationJobId: input.generationJobId,
-        createdBy: input.userId,
-      },
-      dedication: input.dedication,
-    });
+    const textCost = input.usage?.costUsd;
+    const costUsd: number | null =
+      textCost !== undefined || hasImageCost
+        ? (textCost ?? 0) + (hasImageCost ? imageCostTotal : 0)
+        : null;
+    // SPEC-038 S6: the user-authored dedication is authoritative; never
+    // replace it with (or invent) model-generated dedication text.
+    const snapshotDedication = input.dedication
+      ? formatDedicationText(input.dedication)
+      : undefined;
+
+    let stored;
+
+    try {
+      stored = await this.books.save({
+        userId: input.userId,
+        profileId: input.profileId,
+        snapshot: {
+          title: input.book.title,
+          dedication: snapshotDedication,
+          config: input.storyConfig,
+          pages,
+        },
+        audit: {
+          promptVersion: input.promptVersion,
+          model: input.model,
+          inputTokens: input.usage?.inputTokens,
+          outputTokens: input.usage?.outputTokens,
+          costUsd,
+          imageCount,
+          generationJobId: input.generationJobId,
+          createdBy: input.userId,
+        },
+        dedication: input.dedication,
+      });
+    } catch (error) {
+      if (uploadedPaths.length > 0) {
+        await this.storage.remove(uploadedPaths).catch((cleanupError) => {
+          this.logger.warn(
+            { imageCount: uploadedPaths.length },
+            `Failed to clean up uploaded images: ${describeError(cleanupError)}`,
+          );
+        });
+      }
+
+      throw error;
+    }
 
     const signedPages = await Promise.all(
       stored.version.pages.map(async (page) => ({
@@ -132,13 +183,34 @@ export class BookPersistenceService {
       })),
     );
 
+    const storedDedication = stored.dedication ?? input.dedication;
+    const config = input.storyConfig;
+
     return {
-      id: stored.id,
-      version: stored.currentVersion,
-      title: stored.title,
-      dedication: stored.version.dedication,
-      totalPages: signedPages.length,
-      pages: signedPages,
+      book: {
+        id: stored.id,
+        version: stored.currentVersion,
+        title: stored.title,
+        dedication: stored.version.dedication,
+        dedicationTo: storedDedication?.to,
+        dedicationReason: storedDedication?.reason,
+        dedicationPosition: storedDedication?.position,
+        protagonist: config.protagonist,
+        scenery: config.scenery,
+        mission: config.mission,
+        style: config.style,
+        storySize: config.storySize,
+        audience: config.audience,
+        customStructure: config.customStructure,
+        storyConfig: config,
+        totalPages: signedPages.length,
+        pages: signedPages,
+      },
+      usage: {
+        inputTokens: input.usage?.inputTokens,
+        outputTokens: input.usage?.outputTokens,
+        costUsd,
+      },
     };
   }
 }

@@ -188,13 +188,14 @@ const FocusStage: React.FC<FocusStageProps> = ({
     : undefined;
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1 gap-5 p-5 md:p-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(300px,0.95fr)]">
+    <div className="focus-container">
+    <div className="focus-layout">
       {/* Spotlight stage */}
       <section
-        className="relative flex flex-col items-center justify-center overflow-hidden rounded-3xl border border-border-accent bg-gradient-to-br from-surface-dark/95 to-slate-950/85 px-7 pt-16 pb-12 text-center"
+        className="focus-spotlight relative flex flex-col items-center justify-center overflow-hidden rounded-3xl border border-border-accent bg-gradient-to-br from-surface-dark/95 to-slate-950/85 px-7 pt-16 pb-12 text-center"
         aria-label={stepLabel}
       >
-        <div className="absolute top-[18px] left-6 flex items-center gap-2.5 text-[13px] font-bold text-slate-400">
+        <div className="spotlight-meta absolute top-[18px] left-6 flex items-center gap-2.5 text-[13px] font-bold text-slate-400">
           {studentName && (
             <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold uppercase tracking-[0.04em] text-slate-300">
               <span className="material-symbols-outlined text-base text-primary" aria-hidden="true">
@@ -247,7 +248,7 @@ const FocusStage: React.FC<FocusStageProps> = ({
               )}
             </div>
 
-            <h1 className="max-w-[20ch] text-[clamp(28px,3.4vw,46px)] font-black leading-[1.05] tracking-tight">
+            <h1 className="spotlight-title max-w-[20ch] text-[clamp(28px,3.4vw,46px)] font-black leading-[1.05] tracking-tight">
               {active?.label}
             </h1>
             {activeDescription && (
@@ -301,7 +302,7 @@ const FocusStage: React.FC<FocusStageProps> = ({
 
       {/* Numbered option map */}
       <section
-        className="flex min-h-0 flex-col rounded-3xl border border-border-accent bg-surface-dark/60 p-4"
+        className="option-map flex min-h-0 flex-col rounded-3xl border border-border-accent bg-surface-dark/60 p-4"
         aria-label={mapTitle}
       >
         <div className="mb-3 flex items-center justify-between gap-3">
@@ -315,7 +316,8 @@ const FocusStage: React.FC<FocusStageProps> = ({
         {mapExtra}
         {options.length > 0 && (
           <div
-            className={`grid gap-2.5 overflow-y-auto content-start ${gridClass}`}
+            className={`option-grid grid gap-2.5 overflow-y-auto content-start ${gridClass}`}
+            data-columns={columnsCount}
             role="group"
             aria-label={mapTitle}
           >
@@ -329,6 +331,7 @@ const FocusStage: React.FC<FocusStageProps> = ({
                   data-active={String(isActive)}
                   aria-current={isActive ? 'true' : undefined}
                   onPointerDown={(event) => handleTilePointerDown(event, opt)}
+                  style={{ '--i': i } as React.CSSProperties}
                   className={[
                     'relative flex min-h-[62px] items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors cursor-pointer',
                     columnsCount === 1 ? 'min-h-[74px]' : '',
@@ -367,6 +370,7 @@ const FocusStage: React.FC<FocusStageProps> = ({
         )}
       </section>
 
+    </div>
     </div>
   );
 };

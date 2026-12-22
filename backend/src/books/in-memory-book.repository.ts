@@ -17,15 +17,24 @@ interface InMemoryBook {
 export class InMemoryBookRepository implements BookRepository {
   private readonly books = new Map<string, InMemoryBook>();
   private readonly jobIndex = new Map<string, string>();
+  private nextSaveFailure?: Error;
 
-  save(input: SaveBookInput): Promise<StoredBook> {
+  /**
+   * Test seam: fail the next non-replay save before either the book or its
+   * version is committed, mirroring the atomic RPC failure guarantee.
+   */
+  failNextSave(error: Error = new Error('Simulated book save failure')): void {
+    this.nextSaveFailure = error;
+  }
+
+  async save(input: SaveBookInput): Promise<StoredBook> {
     const jobId = input.audit.generationJobId;
 
     if (jobId) {
       const existingId = this.jobIndex.get(jobId);
 
       if (existingId) {
-        return Promise.resolve(this.books.get(existingId)!.book);
+        return this.books.get(existingId)!.book;
       }
     }
 
@@ -35,6 +44,7 @@ export class InMemoryBookRepository implements BookRepository {
       version: 1,
       title: input.snapshot.title,
       dedication: input.snapshot.dedication,
+      config: input.snapshot.config,
       pages: input.snapshot.pages,
       audit: input.audit,
       createdAt: now,
@@ -56,13 +66,21 @@ export class InMemoryBookRepository implements BookRepository {
       dedication: input.dedication,
     };
 
+    const failure = this.nextSaveFailure;
+    if (failure) {
+      this.nextSaveFailure = undefined;
+      throw failure;
+    }
+
+    // Commit both records together: no partial book/version can survive a
+    // failure before this point.
     this.books.set(id, { summary, book });
 
     if (jobId) {
       this.jobIndex.set(jobId, id);
     }
 
-    return Promise.resolve(book);
+    return book;
   }
 
   findById(bookId: string, userId: string): Promise<StoredBook | undefined> {

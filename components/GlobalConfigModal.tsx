@@ -39,16 +39,16 @@ const GlobalConfigModal: React.FC<GlobalConfigModalProps> = ({ onClose }) => {
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+        <div className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
             <div
                 ref={dialogRef}
                 role="dialog"
                 aria-modal="true"
                 aria-label="Configuración de Cuentos"
-                className="bg-surface-dark w-full max-w-2xl rounded-2xl border border-border-accent shadow-2xl overflow-hidden animate-fade-in max-h-[90vh] flex flex-col"
+                className="modal-surface modal-surface--flex bg-surface-dark w-full max-w-2xl rounded-2xl border border-border-accent shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
             >
                 {/* Header */}
-                <div className="p-6 border-b border-border-accent flex justify-between items-center shrink-0">
+                <div className="modal-header p-6 border-b border-border-accent flex justify-between items-center shrink-0">
                     <h2 className="text-xl font-bold flex items-center gap-2">
                         <span className="material-symbols-outlined text-primary" aria-hidden="true">auto_stories</span>
                         Configuración de Cuentos
@@ -63,13 +63,13 @@ const GlobalConfigModal: React.FC<GlobalConfigModalProps> = ({ onClose }) => {
                 </div>
 
                 {/* Content */}
-                <div className="p-6 overflow-y-auto flex-1 space-y-6">
+                <div className="modal-body p-6 overflow-y-auto flex-1 space-y-6">
                     {/* Tamaño del cuento */}
                     <div>
                         <label className="block text-sm font-medium text-gray-300 mb-3">
                             Tamaño del Cuento
                         </label>
-                        <div className="grid grid-cols-3 gap-3">
+                        <div className="config-size-grid grid grid-cols-3 gap-3">
                             {STORY_SIZES.map((size) => (
                                 <button
                                     key={size.id}
@@ -122,7 +122,7 @@ const GlobalConfigModal: React.FC<GlobalConfigModalProps> = ({ onClose }) => {
                 </div>
 
                 {/* Footer */}
-                <div className="p-6 border-t border-border-accent bg-background-dark/50 flex justify-end gap-3 shrink-0">
+                <div className="modal-footer p-6 border-t border-border-accent bg-background-dark/50 flex justify-end gap-3 shrink-0">
                     <button
                         onClick={onClose}
                         className="px-4 py-2 min-h-11 hover:bg-white/10 rounded-lg font-medium transition-colors"

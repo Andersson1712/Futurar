@@ -11,7 +11,21 @@ import { fromStudentSettings } from '../utils/accessibility';
 import { speak, stopSpeaking } from '../utils/speech';
 import { MESSAGES, messageForErrorCode, t, type MessageKey } from '../utils/messages';
 import { getRandomImage } from '../utils/images';
-import { loadStorySettings } from '../utils/storySettings';
+import {
+    AUDIENCE_LABEL_KEYS,
+    STORY_SIZE_LABEL_KEYS,
+    STORY_SIZE_PAGES,
+    STORY_SIZES,
+    AUDIENCES,
+    initialBookPreferences,
+    normalizeAudience,
+    normalizeStorySize,
+    resolveBookPreferences,
+    type Audience,
+    type BookPreferences,
+    type DedicationPosition,
+    type StorySize,
+} from '../utils/storySettings';
 import {
     clearProgress,
     loadProgress,
@@ -57,7 +71,22 @@ const BOOK_WIZARD_BACK: Partial<Record<AppStep, AppStep>> = {
     SELECT_SCENERY: 'SELECT_PROTAGONIST',
     SELECT_MISSION: 'SELECT_SCENERY',
     SELECT_STYLE: 'SELECT_MISSION',
+    BOOK_OPTIONS: 'SELECT_STYLE',
 };
+
+/** SPEC-011: direct pointerdown acts immediately; keyboard click still works. */
+function activateProps(action: () => void) {
+    return {
+        onPointerDown: (event: React.PointerEvent) => {
+            event.preventDefault();
+            event.stopPropagation();
+            action();
+        },
+        onClick: (event: React.MouseEvent) => {
+            if (event.detail === 0) action();
+        },
+    };
+}
 
 // Tipos locales
 interface StoryConfig {
@@ -73,6 +102,9 @@ interface StoryConfig {
     type: 'story' | 'design' | 'presentation' | 'communication';
     dedication?: string;
     dedicationPosition?: 'start' | 'end';
+    storySize?: StorySize;
+    audience?: Audience;
+    customStructure?: string;
     isFavorite?: boolean;
 }
 
@@ -84,6 +116,7 @@ type AppStep =
     | 'SELECT_SCENERY'
     | 'SELECT_MISSION'
     | 'SELECT_STYLE'
+    | 'BOOK_OPTIONS'
     | 'GENERATING'
     | 'SELECT_DESIGN_OCCASION'
     | 'SELECT_DESIGN_MESSAGE'
@@ -142,6 +175,7 @@ function moduleKeyForStep(step: AppStep): ModuleKey | null {
         step === 'SELECT_SCENERY' ||
         step === 'SELECT_MISSION' ||
         step === 'SELECT_STYLE' ||
+        step === 'BOOK_OPTIONS' ||
         step === 'GENERATING'
     ) {
         return 'create';
@@ -231,6 +265,10 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
     const [lastSpokenCell, setLastSpokenCell] = useState('');
     const [isRestored, setIsRestored] = useState(false);
     const [initialScrollTop, setInitialScrollTop] = useState(0);
+    const [bookPreferences, setBookPreferences] = useState<BookPreferences>(() =>
+        initialBookPreferences(null),
+    );
+    const newGenerationRequestedRef = useRef(true);
     const viewerProgressRef = useRef<ViewerProgress | undefined>(undefined);
 
     // Get ONLY pause state from context (for FloatingControls)
@@ -342,10 +380,28 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
                     imageUrl: progress.config.imageUrl,
                     pages: progress.config.pages,
                     type: progress.config.type,
+                    storySize: normalizeStorySize(progress.config.storySize),
+                    audience: normalizeAudience(progress.config.audience),
+                    customStructure: progress.config.customStructure,
                 };
 
                 setCurrentStudent(student);
                 setConfig(restoredConfig);
+
+                const defaults = initialBookPreferences(student.student_settings);
+                setBookPreferences({
+                    ...defaults,
+                    ...(restoredConfig.storySize
+                        ? { storySize: restoredConfig.storySize, storySizeTouched: true }
+                        : {}),
+                    ...(restoredConfig.audience
+                        ? { audience: restoredConfig.audience, audienceTouched: true }
+                        : {}),
+                    customStructure: progress.config.customStructure ?? '',
+                    dedicationTo: progress.config.dedicationTo ?? '',
+                    dedicationReason: progress.config.dedicationReason ?? '',
+                    dedicationPosition: progress.config.dedicationPosition ?? 'start',
+                });
 
                 const needsContent =
                     progress.step === 'STORY_DETAILS' ||
@@ -379,11 +435,19 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
         saveProgress({
             studentId: currentStudent.id,
             step,
-            config: { ...config },
+            config: {
+                ...config,
+                storySize: bookPreferences.storySize,
+                audience: bookPreferences.audience,
+                customStructure: bookPreferences.customStructure,
+                dedicationTo: bookPreferences.dedicationTo,
+                dedicationReason: bookPreferences.dedicationReason,
+                dedicationPosition: bookPreferences.dedicationPosition,
+            },
             viewer: viewerProgressRef.current,
             updatedAt: new Date().toISOString(),
         });
-    }, [currentStudent, step, config]);
+    }, [currentStudent, step, config, bookPreferences]);
 
     useEffect(() => {
         if (!isRestored) return;
@@ -638,6 +702,8 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
         const selectedStudent = students.find(s => s.id === opt.id);
         if (selectedStudent) {
             setCurrentStudent(selectedStudent);
+            setBookPreferences(initialBookPreferences(selectedStudent.student_settings));
+            newGenerationRequestedRef.current = true;
             setStep('MENU');
             speakWithState(`Hola ${selectedStudent.name}, ¿qué quieres hacer hoy?`);
         }
@@ -669,6 +735,8 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
         }
         setConfig(prev => ({ ...prev, type: opt.id as 'story' | 'design' | 'presentation' | 'communication' }));
         if (opt.id === 'story') {
+            setBookPreferences(initialBookPreferences(currentStudent?.student_settings));
+            newGenerationRequestedRef.current = true;
             speakWithState("Elige tu protagonista");
             setStep('SELECT_PROTAGONIST');
         }
@@ -694,6 +762,11 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
 
     const handleStyleSelect = (opt: ScanOption) => {
         setConfig(prev => ({ ...prev, style: opt.label }));
+        speakWithState(t('wizard.bookOptionsTitle'));
+        setStep('BOOK_OPTIONS');
+    };
+
+    const handleBookOptionsSubmit = () => {
         setStep('GENERATING');
     };
 
@@ -823,6 +896,8 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
         setStep('PROFILE');
         setCurrentStudent(null);
         setConfig({ protagonist: '', scenery: '', mission: '', style: '', type: 'story', pages: undefined });
+        setBookPreferences(initialBookPreferences(null));
+        newGenerationRequestedRef.current = true;
         setDesignInput({ occasion: '', occasionLabel: '', message: '', style: '' });
         setPresentationInput({ topic: '', slideCount: 0, slideCountLabel: '', style: '' });
         setCommunicationInput({ kind: '', kindLabel: '', topic: '', cellCount: 0, cellCountLabel: '', style: '' });
@@ -839,6 +914,7 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
         handleStopSpeaking();
         setStep('MENU');
         setConfig({ protagonist: '', scenery: '', mission: '', style: '', type: 'story', pages: undefined });
+        setBookPreferences(initialBookPreferences(currentStudent?.student_settings));
         setDesignInput({ occasion: '', occasionLabel: '', message: '', style: '' });
         setPresentationInput({ topic: '', slideCount: 0, slideCountLabel: '', style: '' });
         setCommunicationInput({ kind: '', kindLabel: '', topic: '', cellCount: 0, cellCountLabel: '', style: '' });
@@ -858,8 +934,10 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
         clearProgress();
         viewerProgressRef.current = undefined;
         setInitialScrollTop(0);
+        setBookPreferences(initialBookPreferences(currentStudent?.student_settings));
+        newGenerationRequestedRef.current = true;
         setStep('SELECT_PROTAGONIST');
-        setConfig(prev => ({ ...prev, id: undefined, protagonist: '', scenery: '', mission: '', style: '', content: '', title: '', pages: undefined, imageUrl: undefined }));
+        setConfig(prev => ({ ...prev, id: undefined, protagonist: '', scenery: '', mission: '', style: '', content: '', title: '', pages: undefined, imageUrl: undefined, dedication: undefined, dedicationPosition: undefined, storySize: undefined, audience: undefined, customStructure: undefined }));
     };
 
     // Real generation through the Nest backend (SPEC-009).
@@ -871,20 +949,22 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
         setGenerationProgress({ status: MESSAGES.generation.queued, progress: 10 });
 
         const run = async () => {
-            const settings = loadStorySettings();
+            const preferences = resolveBookPreferences(bookPreferences);
             const request = {
                 protagonist: config.protagonist,
                 scenery: config.scenery,
                 mission: config.mission,
                 style: config.style,
-                storySize: settings.storySize,
-                customStructure: settings.customStructure || undefined,
-                audience: 'child' as const,
+                ...preferences,
                 profileId: currentStudent.id,
             };
+            const startNewGeneration = newGenerationRequestedRef.current;
+            newGenerationRequestedRef.current = false;
 
             try {
-                const job = await requestBookGeneration(request);
+                const job = await requestBookGeneration(request, {
+                    newGeneration: startNewGeneration,
+                });
                 const finalStatus = await followJob(job.jobId, {
                     signal: controller.signal,
                     onStatus: (status) => {
@@ -914,6 +994,9 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
                     scenery: request.scenery,
                     mission: request.mission,
                     style: request.style,
+                    storySize: request.storySize,
+                    audience: request.audience,
+                    customStructure: request.customStructure,
                     studentId: currentStudent.id,
                 });
 
@@ -928,6 +1011,16 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
                     imageUrl: story.image_url ?? undefined,
                     pages: story.pages,
                     type: 'story',
+                    storySize: normalizeStorySize(story.storySize) ?? bookPreferences.storySize,
+                    audience: normalizeAudience(story.audience) ?? bookPreferences.audience,
+                    customStructure: story.customStructure,
+                    dedication: story.dedication_to ?? undefined,
+                    dedicationPosition:
+                        story.dedication_position === 'end'
+                            ? 'end'
+                            : story.dedication_position === 'start'
+                              ? 'start'
+                              : undefined,
                 });
                 setGenerationProgress({
                     status: MESSAGES.generation.completed,
@@ -1299,7 +1392,7 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
     const kioskRail = (
         <aside
             aria-label="Navegación"
-            className="flex w-[84px] flex-none flex-col items-center gap-3 border-r border-white/10 bg-black/25 py-[18px] print:hidden"
+            className="kiosk-rail flex w-[84px] flex-none flex-col items-center gap-3 border-r border-white/10 bg-black/25 py-[18px] print:hidden"
         >
             <span
                 className="mb-2.5 flex size-[46px] items-center justify-center rounded-xl bg-primary/20 text-primary"
@@ -1349,7 +1442,7 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
     );
 
     const pauseOverlay = isPaused ? (
-        <div className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-black/70 backdrop-blur-sm print:hidden">
+        <div className="pause-overlay fixed inset-0 z-40 flex flex-col items-center justify-center bg-black/70 p-4 text-center backdrop-blur-sm print:hidden">
             <span className="material-symbols-outlined text-9xl text-amber-400 animate-pulse" aria-hidden="true">
                 pause_circle
             </span>
@@ -1360,11 +1453,11 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
     ) : null;
 
     const kioskFrame = (content: React.ReactNode) => (
-        <div className="flex min-h-[100dvh] bg-gradient-to-br from-slate-900 via-background-dark to-slate-950 text-white font-display">
+        <div className="app-shell flex min-h-[100dvh] bg-gradient-to-br from-slate-900 via-background-dark to-slate-950 text-white font-display">
             {kioskRail}
-            <div className="flex min-w-0 flex-1 flex-col">
-                <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{content}</div>
-                <footer className="flex items-center justify-between gap-4 border-t border-white/10 bg-black/25 px-6 py-2.5 text-[13px] text-slate-400 print:hidden">
+            <div className="kiosk-content flex min-w-0 flex-1 flex-col">
+                <div className="kiosk-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">{content}</div>
+                <footer className="app-footer flex items-center justify-between gap-4 border-t border-white/10 bg-black/25 px-6 py-2.5 text-[13px] text-slate-400 print:hidden">
                     <span className="inline-flex items-center gap-2 font-bold uppercase tracking-[0.05em]">
                         {isSpeaking ? 'Leyendo…' : isPaused ? 'En pausa' : 'Listo'}
                     </span>
@@ -1396,6 +1489,9 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
             dedication_to: config.dedication ?? null,
             dedication_reason: null,
             dedication_position: config.dedicationPosition ?? null,
+            storySize: config.storySize,
+            audience: config.audience,
+            customStructure: config.customStructure,
             is_favorite: config.isFavorite ?? false
         };
 
@@ -1432,7 +1528,7 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
     // Vista de lectura del cuento
     if (step === 'RESULT_VIEW' && config.content) {
         return kioskFrame(
-            <div className="p-4 md:p-6">
+            <div className="reader-view flex min-w-0 flex-1 flex-col">
                 <StoryReader
                     title={config.title || `Las Aventuras de ${config.protagonist}`}
                     content={config.content}
@@ -1441,6 +1537,9 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
                     scenery={config.scenery}
                     mission={config.mission}
                     style={config.style}
+                    storySize={config.storySize}
+                    audience={config.audience}
+                    customStructure={config.customStructure}
                     studentId={currentStudent?.id}
                     // Tableros y diseños/presentaciones are already persisted
                     // server-side: keep the legacy auto-save off and skip
@@ -1507,6 +1606,9 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
                 dedicationPosition:
                     (story.dedication_position as 'start' | 'end') ??
                     undefined,
+                storySize: normalizeStorySize(story.storySize),
+                audience: normalizeAudience(story.audience),
+                customStructure: story.customStructure,
                 isFavorite: story.is_favorite ?? false,
             });
             setStep('STORY_DETAILS');
@@ -1565,6 +1667,7 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
         SELECT_SCENERY: t('wizard.sceneryTitle'),
         SELECT_MISSION: t('wizard.missionTitle'),
         SELECT_STYLE: t('wizard.styleTitle'),
+        BOOK_OPTIONS: t('wizard.bookOptionsTitle'),
         SELECT_DESIGN_OCCASION: t('wizard.designOccasionTitle'),
         SELECT_DESIGN_MESSAGE: t('wizard.designMessageTitle'),
         SELECT_DESIGN_STYLE: t('wizard.designStyleTitle'),
@@ -1580,10 +1683,11 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
     const stepLabels: Partial<Record<AppStep, string>> = {
         PROFILE: 'Elegí tu perfil',
         MENU: 'Menú principal',
-        SELECT_PROTAGONIST: 'Crear cuento · paso 1 de 4',
-        SELECT_SCENERY: 'Crear cuento · paso 2 de 4',
-        SELECT_MISSION: 'Crear cuento · paso 3 de 4',
-        SELECT_STYLE: 'Crear cuento · paso 4 de 4',
+        SELECT_PROTAGONIST: 'Crear cuento · paso 1 de 5',
+        SELECT_SCENERY: 'Crear cuento · paso 2 de 5',
+        SELECT_MISSION: 'Crear cuento · paso 3 de 5',
+        SELECT_STYLE: 'Crear cuento · paso 4 de 5',
+        BOOK_OPTIONS: 'Crear cuento · paso 5 de 5',
         SELECT_DESIGN_OCCASION: 'Diseñar',
         SELECT_DESIGN_MESSAGE: 'Diseñar',
         SELECT_DESIGN_STYLE: 'Diseñar',
@@ -1696,12 +1800,14 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
         'SELECT_SCENERY',
         'SELECT_MISSION',
         'SELECT_STYLE',
+        'BOOK_OPTIONS',
     ].includes(step) && (
-        <div className="mb-3 flex items-center justify-center gap-2" aria-hidden="true">
-            <div className={`h-2 w-16 rounded-full transition-all ${step === 'SELECT_PROTAGONIST' || step === 'SELECT_SCENERY' || step === 'SELECT_MISSION' || step === 'SELECT_STYLE' ? 'bg-primary' : 'bg-slate-700'}`} />
-            <div className={`h-2 w-16 rounded-full transition-all ${step === 'SELECT_SCENERY' || step === 'SELECT_MISSION' || step === 'SELECT_STYLE' ? 'bg-primary' : 'bg-slate-700'}`} />
-            <div className={`h-2 w-16 rounded-full transition-all ${step === 'SELECT_MISSION' || step === 'SELECT_STYLE' ? 'bg-primary' : 'bg-slate-700'}`} />
-            <div className={`h-2 w-16 rounded-full transition-all ${step === 'SELECT_STYLE' ? 'bg-primary' : 'bg-slate-700'}`} />
+        <div className="book-progress-dots mb-3 flex items-center justify-center gap-2" aria-hidden="true">
+            <div className={`h-2 w-16 rounded-full transition-all ${step === 'SELECT_PROTAGONIST' || step === 'SELECT_SCENERY' || step === 'SELECT_MISSION' || step === 'SELECT_STYLE' || step === 'BOOK_OPTIONS' ? 'bg-primary' : 'bg-slate-700'}`} />
+            <div className={`h-2 w-16 rounded-full transition-all ${step === 'SELECT_SCENERY' || step === 'SELECT_MISSION' || step === 'SELECT_STYLE' || step === 'BOOK_OPTIONS' ? 'bg-primary' : 'bg-slate-700'}`} />
+            <div className={`h-2 w-16 rounded-full transition-all ${step === 'SELECT_MISSION' || step === 'SELECT_STYLE' || step === 'BOOK_OPTIONS' ? 'bg-primary' : 'bg-slate-700'}`} />
+            <div className={`h-2 w-16 rounded-full transition-all ${step === 'SELECT_STYLE' || step === 'BOOK_OPTIONS' ? 'bg-primary' : 'bg-slate-700'}`} />
+            <div className={`h-2 w-16 rounded-full transition-all ${step === 'BOOK_OPTIONS' ? 'bg-primary' : 'bg-slate-700'}`} />
         </div>
     );
 
@@ -1735,10 +1841,10 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
         );
     } else if (isGenerating) {
         content = (
-            <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1 gap-5 p-5 md:p-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(300px,0.95fr)]">
-                <section className="relative flex flex-col items-center justify-center overflow-hidden rounded-3xl border border-border-accent bg-gradient-to-br from-surface-dark/95 to-slate-950/85 px-7 py-10 text-center">
+            <div className="generation-shell grid min-h-0 flex-1 grid-cols-1 grid-rows-1 gap-5 p-5 md:p-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(300px,0.95fr)]">
+                <section className="generation-spotlight relative flex flex-col items-center justify-center overflow-hidden rounded-3xl border border-border-accent bg-gradient-to-br from-surface-dark/95 to-slate-950/85 px-7 py-10 text-center">
                     {currentStudent && (
-                        <div className="absolute top-[18px] left-6 flex items-center gap-2.5 text-[13px] font-bold text-slate-400">
+                        <div className="wizard-top absolute top-[18px] left-6 flex items-center gap-2.5 text-[13px] font-bold text-slate-400">
                             <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold uppercase tracking-[0.04em] text-slate-300">
                                 <span className="material-symbols-outlined text-base text-primary" aria-hidden="true">
                                     {currentStudent.avatar_icon || 'person'}
@@ -1773,8 +1879,10 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
 
                     <div className="h-3 w-full overflow-hidden rounded-full bg-slate-800">
                         <div
-                            className="h-full rounded-full bg-gradient-to-r from-primary to-blue-500 transition-all duration-500 ease-out"
-                            style={{ width: `${generationProgress.progress}%` }}
+                            className="progress-fill h-full rounded-full bg-gradient-to-r from-primary to-blue-500"
+                            style={{
+                                transform: `scaleX(${Math.max(0, Math.min(100, generationProgress.progress)) / 100})`,
+                            }}
                         />
                     </div>
 
@@ -1852,12 +1960,268 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
                 </section>
             </div>
         );
+    } else if (step === 'BOOK_OPTIONS') {
+        const selectedSizeLabel = t(STORY_SIZE_LABEL_KEYS[bookPreferences.storySize]);
+        const selectedAudienceLabel = t(
+            AUDIENCE_LABEL_KEYS[bookPreferences.audience],
+        );
+
+        content = (
+            <div className="wizard-shell p-5 md:p-6">
+                <section className="wizard-panel relative mx-auto max-w-2xl rounded-3xl border border-border-accent bg-gradient-to-br from-surface-dark/95 to-slate-950/85 px-7 pt-10 pb-12">
+                    {currentStudent && (
+                        <div className="wizard-top absolute top-[18px] left-6 flex items-center gap-2.5 text-[13px] font-bold text-slate-400">
+                            <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold uppercase tracking-[0.04em] text-slate-300">
+                                <span className="material-symbols-outlined text-base text-primary" aria-hidden="true">
+                                    {currentStudent.avatar_icon || 'person'}
+                                </span>
+                                {currentStudent.name}
+                            </span>
+                            <span>{stepLabels[step]}</span>
+                        </div>
+                    )}
+                    <h2 className="mb-2 mt-6 text-center text-2xl font-black md:text-4xl">
+                        {t('wizard.bookOptionsTitle')}
+                    </h2>
+                    <p className="mb-6 text-center text-base text-slate-400">
+                        {t('wizard.bookOptionsIntro')}
+                    </p>
+
+                    <form
+                        className="mx-auto flex max-w-xl flex-col gap-6 text-left"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            handleBookOptionsSubmit();
+                        }}
+                    >
+                        <fieldset>
+                            <legend className="mb-2 text-base font-bold text-gray-200 md:text-lg">
+                                {t('wizard.storySizeLabel')}
+                            </legend>
+                            <div className="wizard-choice-grid grid gap-3" role="group" aria-label={t('wizard.storySizeLabel')}>
+                                {STORY_SIZES.map((size) => (
+                                    <button
+                                        key={size}
+                                        type="button"
+                                        aria-pressed={bookPreferences.storySize === size}
+                                        {...activateProps(() =>
+                                            setBookPreferences((prev) => ({
+                                                ...prev,
+                                                storySize: size,
+                                                storySizeTouched: true,
+                                            })),
+                                        )}
+                                        className={`min-h-11 rounded-xl border-2 p-4 text-center transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                                            bookPreferences.storySize === size
+                                                ? 'border-primary bg-primary/10'
+                                                : 'border-border-accent bg-background-dark/50 hover:border-gray-500'
+                                        }`}
+                                    >
+                                        <span className="block text-lg font-bold text-white">
+                                            {t(STORY_SIZE_LABEL_KEYS[size])}
+                                        </span>
+                                        <span className="block text-sm text-slate-400">
+                                            {t('wizard.storySizePages', {
+                                                pages: STORY_SIZE_PAGES[size],
+                                            })}
+                                        </span>
+                                    </button>
+                                ))}
+                            </div>
+                        </fieldset>
+
+                        <fieldset>
+                            <legend className="mb-2 text-base font-bold text-gray-200 md:text-lg">
+                                {t('wizard.audienceLabel')}
+                            </legend>
+                            <div className="wizard-choice-grid grid gap-3" role="group" aria-label={t('wizard.audienceLabel')}>
+                                {AUDIENCES.map((audience) => (
+                                    <button
+                                        key={audience}
+                                        type="button"
+                                        aria-pressed={bookPreferences.audience === audience}
+                                        {...activateProps(() =>
+                                            setBookPreferences((prev) => ({
+                                                ...prev,
+                                                audience,
+                                                audienceTouched: true,
+                                            })),
+                                        )}
+                                        className={`min-h-11 rounded-xl border-2 px-4 py-3 text-center text-base font-bold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                                            bookPreferences.audience === audience
+                                                ? 'border-primary bg-primary/10 text-white'
+                                                : 'border-border-accent bg-background-dark/50 text-slate-300 hover:border-gray-500'
+                                        }`}
+                                    >
+                                        {t(AUDIENCE_LABEL_KEYS[audience])}
+                                    </button>
+                                ))}
+                            </div>
+                        </fieldset>
+
+                        <div>
+                            <label
+                                htmlFor="book-custom-structure"
+                                className="mb-1 block text-base font-bold text-gray-200 md:text-lg"
+                            >
+                                {t('wizard.customStructureLabel')}
+                            </label>
+                            <textarea
+                                id="book-custom-structure"
+                                value={bookPreferences.customStructure}
+                                maxLength={500}
+                                rows={4}
+                                placeholder={t('wizard.customStructurePlaceholder')}
+                                onChange={(event) =>
+                                    setBookPreferences((prev) => ({
+                                        ...prev,
+                                        customStructure: event.target.value,
+                                    }))
+                                }
+                                className="min-h-11 w-full rounded-2xl border-2 border-white/10 bg-slate-800/80 p-4 text-lg text-white placeholder:text-gray-500 focus:border-primary focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                            />
+                            <p className="mt-1 text-sm text-gray-400">
+                                {t('wizard.customStructureHint')}
+                            </p>
+                            <p aria-live="polite" className="mt-1 text-sm font-bold text-gray-300">
+                                {t('wizard.customStructureCount', {
+                                    current: bookPreferences.customStructure.length,
+                                    total: 500,
+                                })}
+                            </p>
+                            <p className="mt-2 text-xs text-amber-400/90">
+                                {t('config.customStructurePrivacy')}
+                            </p>
+                        </div>
+
+                        <fieldset>
+                            <legend className="mb-2 text-base font-bold text-gray-200 md:text-lg">
+                                {t('wizard.dedicationLabel')}
+                            </legend>
+                            <label
+                                htmlFor="book-dedication-to"
+                                className="mb-1 block text-sm font-bold text-gray-200"
+                            >
+                                {t('wizard.dedicationToLabel')}
+                            </label>
+                            <input
+                                id="book-dedication-to"
+                                type="text"
+                                value={bookPreferences.dedicationTo}
+                                maxLength={80}
+                                placeholder={t('wizard.dedicationToPlaceholder')}
+                                onChange={(event) =>
+                                    setBookPreferences((prev) => ({
+                                        ...prev,
+                                        dedicationTo: event.target.value,
+                                    }))
+                                }
+                                className="mb-4 min-h-11 w-full rounded-2xl border-2 border-white/10 bg-slate-800/80 px-4 py-3 text-lg text-white placeholder:text-gray-500 focus:border-primary focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                            />
+
+                            <label
+                                htmlFor="book-dedication-reason"
+                                className="mb-1 block text-sm font-bold text-gray-200"
+                            >
+                                {t('wizard.dedicationReasonLabel')}
+                            </label>
+                            <input
+                                id="book-dedication-reason"
+                                type="text"
+                                value={bookPreferences.dedicationReason}
+                                maxLength={200}
+                                placeholder={t('wizard.dedicationReasonPlaceholder')}
+                                onChange={(event) =>
+                                    setBookPreferences((prev) => ({
+                                        ...prev,
+                                        dedicationReason: event.target.value,
+                                    }))
+                                }
+                                className="min-h-11 w-full rounded-2xl border-2 border-white/10 bg-slate-800/80 px-4 py-3 text-lg text-white placeholder:text-gray-500 focus:border-primary focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                            />
+                            <p className="mt-1 text-sm text-gray-400">
+                                {t('wizard.dedicationReasonHint')}
+                            </p>
+                            <p aria-live="polite" className="mt-1 text-sm font-bold text-gray-300">
+                                {t('wizard.dedicationReasonCount', {
+                                    current: bookPreferences.dedicationReason.length,
+                                    total: 200,
+                                })}
+                            </p>
+
+                            <p
+                                id="book-dedication-position-label"
+                                className="mt-4 mb-2 text-sm font-bold text-gray-200"
+                            >
+                                {t('wizard.dedicationPositionLabel')}
+                            </p>
+                            <div
+                                role="group"
+                                aria-labelledby="book-dedication-position-label"
+                                className="flex gap-3"
+                            >
+                                {([
+                                    { value: 'start' as const, labelKey: 'wizard.dedicationStart' as const },
+                                    { value: 'end' as const, labelKey: 'wizard.dedicationEnd' as const },
+                                ]).map((option) => (
+                                    <button
+                                        key={option.value}
+                                        type="button"
+                                        aria-pressed={bookPreferences.dedicationPosition === option.value}
+                                        {...activateProps(() =>
+                                            setBookPreferences((prev) => ({
+                                                ...prev,
+                                                dedicationPosition: option.value,
+                                            })),
+                                        )}
+                                        className={`min-h-11 flex-1 rounded-xl border-2 px-4 py-3 font-bold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                                            bookPreferences.dedicationPosition === option.value
+                                                ? 'border-primary bg-primary/20 text-white'
+                                                : 'border-white/10 text-gray-400 hover:border-white/30'
+                                        }`}
+                                    >
+                                        {t(option.labelKey)}
+                                    </button>
+                                ))}
+                            </div>
+                        </fieldset>
+
+                        <p className="text-sm text-slate-400">
+                            {t('wizard.storySizeLabel')}:{' '}
+                            <span className="font-bold text-white">{selectedSizeLabel}</span>{' '}
+                            • {t('wizard.audienceLabel')}:{' '}
+                            <span className="font-bold text-white">{selectedAudienceLabel}</span>
+                        </p>
+
+                        <div className="flex flex-col gap-3 sm:flex-row-reverse">
+                            <button
+                                type="button"
+                                {...activateProps(handleBookOptionsSubmit)}
+                                className="min-h-11 flex-1 rounded-2xl bg-primary px-8 py-4 text-lg font-bold transition-all hover:bg-primary/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                            >
+                                {t('wizard.createBook')}
+                            </button>
+                            <button
+                                type="button"
+                                {...activateProps(() => {
+                                    speakWithState(stepTitles.SELECT_STYLE ?? '');
+                                    setStep('SELECT_STYLE');
+                                })}
+                                className="min-h-11 rounded-2xl border border-white/10 bg-white/5 px-8 py-4 text-lg font-bold text-slate-200 transition-all hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                            >
+                                {t('wizard.back')}
+                            </button>
+                        </div>
+                    </form>
+                </section>
+            </div>
+        );
     } else if (textSteps.includes(step)) {
         content = (
-            <div className="p-5 md:p-6">
-                <section className="relative mx-auto max-w-2xl rounded-3xl border border-border-accent bg-gradient-to-br from-surface-dark/95 to-slate-950/85 px-7 pt-10 pb-12">
+            <div className="wizard-shell p-5 md:p-6">
+                <section className="wizard-panel relative mx-auto max-w-2xl rounded-3xl border border-border-accent bg-gradient-to-br from-surface-dark/95 to-slate-950/85 px-7 pt-10 pb-12">
                     {currentStudent && (
-                        <div className="absolute top-[18px] left-6 flex items-center gap-2.5 text-[13px] font-bold text-slate-400">
+                        <div className="wizard-top absolute top-[18px] left-6 flex items-center gap-2.5 text-[13px] font-bold text-slate-400">
                             <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold uppercase tracking-[0.04em] text-slate-300">
                                 <span className="material-symbols-outlined text-base text-primary" aria-hidden="true">
                                     {currentStudent.avatar_icon || 'person'}

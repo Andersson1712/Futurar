@@ -12,7 +12,7 @@ async function appendTallFiller(page: import('@playwright/test').Page) {
 }
 
 test.describe('unblocked scroll (SPEC-012)', () => {
-  test('body styles allow vertical panning', async ({ page }) => {
+  test('body styles allow vertical scrolling, pinch zoom and text selection', async ({ page }) => {
     await page.goto('/');
 
     const styles = await page.evaluate(() => {
@@ -21,11 +21,13 @@ test.describe('unblocked scroll (SPEC-012)', () => {
       return {
         overflowY: body.overflowY,
         touchAction: body.touchAction,
+        userSelect: body.userSelect,
       };
     });
 
     expect(styles.overflowY).not.toBe('hidden');
-    expect(styles.touchAction).toBe('pan-y');
+    expect(styles.touchAction).not.toBe('pan-y');
+    expect(styles.userSelect).not.toBe('none');
   });
 
   test('desktop wheel scrolls the document', async ({ page }) => {

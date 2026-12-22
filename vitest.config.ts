@@ -18,7 +18,7 @@ export default defineConfig({
     },
     setupFiles: ['./test/setup.ts'],
     include: ['**/*.{test,spec}.{ts,tsx}'],
-    exclude: ['node_modules', 'dist', 'backend', 'e2e'],
+    exclude: ['node_modules', 'dist', 'backend', 'e2e', '.git'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov'],

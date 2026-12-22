@@ -57,8 +57,8 @@ const LoginForm: React.FC<LoginFormProps> = ({ onSuccess }) => {
     };
 
     return (
-        <div className="min-h-[100dvh] flex items-center justify-center bg-background-dark p-6">
-            <div className="w-full max-w-md">
+        <div className="login-page min-h-[100dvh] flex items-center justify-center bg-background-dark p-6">
+            <div className="w-full max-w-md min-w-0">
                 {/* Logo y título */}
                 <div className="text-center mb-8">
                     <div className="inline-flex items-center justify-center size-20 bg-primary/20 rounded-2xl mb-4">
@@ -69,7 +69,7 @@ const LoginForm: React.FC<LoginFormProps> = ({ onSuccess }) => {
                 </div>
 
                 {/* Formulario */}
-                <form onSubmit={handleSubmit} className="bg-surface-dark rounded-3xl p-8 border border-border-accent">
+                <form onSubmit={handleSubmit} className="login-card bg-surface-dark rounded-3xl p-8 border border-border-accent">
                     <h2 className="text-2xl font-bold mb-6">
                         {isRegisterMode ? t('login.signUp') : t('login.signIn')}
                     </h2>
@@ -88,10 +88,11 @@ const LoginForm: React.FC<LoginFormProps> = ({ onSuccess }) => {
                         {/* Nombre (solo registro) */}
                         {isRegisterMode && (
                             <div>
-                                <label className="block text-sm font-medium text-gray-400 mb-2">
+                                <label htmlFor="login-name" className="block text-sm font-medium text-gray-400 mb-2">
                                     Nombre completo
                                 </label>
                                 <input
+                                    id="login-name"
                                     type="text"
                                     name="name"
                                     value={formData.name}
@@ -104,8 +105,9 @@ const LoginForm: React.FC<LoginFormProps> = ({ onSuccess }) => {
 
                         {/* Email */}
                         <div>
-                            <label className="block text-sm font-medium text-gray-400 mb-2">{t('login.email')}</label>
+                            <label htmlFor="login-email" className="block text-sm font-medium text-gray-400 mb-2">{t('login.email')}</label>
                             <input
+                                id="login-email"
                                 type="email"
                                 name="email"
                                 value={formData.email}
@@ -118,8 +120,9 @@ const LoginForm: React.FC<LoginFormProps> = ({ onSuccess }) => {
 
                         {/* Contraseña */}
                         <div>
-                            <label className="block text-sm font-medium text-gray-400 mb-2">{t('login.password')}</label>
+                            <label htmlFor="login-password" className="block text-sm font-medium text-gray-400 mb-2">{t('login.password')}</label>
                             <input
+                                id="login-password"
                                 type="password"
                                 name="password"
                                 value={formData.password}
@@ -133,10 +136,11 @@ const LoginForm: React.FC<LoginFormProps> = ({ onSuccess }) => {
                         {/* Confirmar contraseña (solo registro) */}
                         {isRegisterMode && (
                             <div>
-                                <label className="block text-sm font-medium text-gray-400 mb-2">
+                                <label htmlFor="login-confirm-password" className="block text-sm font-medium text-gray-400 mb-2">
                                     Confirmar contraseña
                                 </label>
                                 <input
+                                    id="login-confirm-password"
                                     type="password"
                                     name="confirmPassword"
                                     value={formData.confirmPassword}
@@ -177,7 +181,7 @@ const LoginForm: React.FC<LoginFormProps> = ({ onSuccess }) => {
                                 setIsRegisterMode(!isRegisterMode);
                                 setLocalError(null);
                             }}
-                            className="text-primary hover:underline text-sm"
+                            className="login-toggle text-primary hover:underline text-sm"
                         >
                             {isRegisterMode
                                 ? '¿Ya tienes cuenta? Inicia sesión'
