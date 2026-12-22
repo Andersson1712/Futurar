@@ -1,4 +1,5 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PinoLogger } from 'nestjs-pino';
 import { AiErrorException } from '../../common/errors/ai-error.exception';
 import { JOB_REPOSITORY } from '../../jobs/job.repository';
@@ -32,6 +33,7 @@ export class GenerationRunner {
     @Inject(TEXT_GENERATOR) private readonly textGenerator: TextGeneratorPort,
     private readonly logger: PinoLogger,
     private readonly metrics: MetricsService,
+    @Optional() private readonly configService?: ConfigService,
   ) {
     this.logger.setContext(GenerationRunner.name);
   }
@@ -85,12 +87,20 @@ export class GenerationRunner {
       : {};
     const audience = job.request.audience ?? defaults.audience ?? 'child';
     const storySize = job.request.storySize ?? defaults.storySize ?? 'medium';
-    const bookPrompt = this.promptBuilder.build({
-      ...job.request,
-      storySize,
-      audience,
-      userId: job.userId,
-    });
+    const imagesEnabled =
+      this.configService?.get<boolean>('BOOK_IMAGES_ENABLED') === true;
+    const customStructure = job.request.customStructure?.trim()
+      ? job.request.customStructure
+      : undefined;
+    const bookPrompt = this.promptBuilder.build(
+      {
+        ...job.request,
+        storySize,
+        audience,
+        userId: job.userId,
+      },
+      { imagesEnabled },
+    );
     const result = await this.breaker.execute(() =>
       this.textGenerator.generate({
         prompt: bookPrompt.prompt,
@@ -103,8 +113,16 @@ export class GenerationRunner {
       }),
     );
     const payload = this.parser.parse(result.text);
-    const book = this.validator.validate(payload, audience);
-    const storedBook = await this.persistence.persist({
+    const book = this.validator.validate(payload, {
+      storySize,
+      audience,
+      style: job.request.style,
+      protagonist: job.request.protagonist,
+      scenery: job.request.scenery,
+      mission: job.request.mission,
+      imagesEnabled,
+    });
+    const persisted = await this.persistence.persistWithUsage({
       userId: job.userId,
       profileId: job.request.profileId,
       book,
@@ -115,6 +133,7 @@ export class GenerationRunner {
         style: job.request.style,
         storySize,
         audience,
+        ...(customStructure !== undefined ? { customStructure } : {}),
       },
       model: result.model,
       promptVersion: bookPrompt.version,
@@ -123,18 +142,16 @@ export class GenerationRunner {
       dedication: job.request.dedication,
     });
 
-    await this.jobs.complete(jobId, storedBook);
-
-    // SPEC-033: failures record no cost (run() catch path); only a
-    // provider-reported cost reaches the job row.
-    if (result.usage?.costUsd !== undefined) {
-      await this.jobs.recordCost(jobId, result.usage.costUsd);
-    }
+    // SPEC-038 S11: tokens and aggregated cost are recorded on both the
+    // version audit (persistence) and the job; null cost is explicit when
+    // no provider reported a monetary amount.
+    await this.jobs.recordUsage(jobId, persisted.usage);
+    await this.jobs.complete(jobId, persisted.book);
 
     return {
-      inputTokens: result.usage?.inputTokens,
-      outputTokens: result.usage?.outputTokens,
-      costUsd: result.usage?.costUsd,
+      inputTokens: persisted.usage.inputTokens,
+      outputTokens: persisted.usage.outputTokens,
+      costUsd: persisted.usage.costUsd ?? undefined,
     };
   }
 }
