@@ -28,16 +28,25 @@ const STORY_CONFIG = {
   scenery: 'Un bosque mágico',
   mission: 'Encontrar la estrella perdida',
   style: 'Acuarela',
-  storySize: 'small',
-  audience: 'child',
+  storySize: 'small' as const,
+  audience: 'child' as const,
 };
 
 function buildService(
-  options: { imagesEnabled?: boolean; imageFails?: boolean } = {},
+  options: {
+    imagesEnabled?: boolean;
+    imageFails?: boolean;
+    imageCostUsd?: number;
+    saveFails?: boolean;
+  } = {},
 ) {
   const save = jest
     .fn()
     .mockImplementation((input: SaveBookInput): Promise<StoredBook> => {
+      if (options.saveFails) {
+        return Promise.reject(new Error('db save failed'));
+      }
+
       const now = new Date('2026-01-01T00:00:00.000Z');
 
       return Promise.resolve({
@@ -49,10 +58,12 @@ function buildService(
         currentVersion: 1,
         createdAt: now,
         updatedAt: now,
+        dedication: input.dedication,
         version: {
           version: 1,
           title: input.snapshot.title,
           dedication: input.snapshot.dedication,
+          config: input.snapshot.config,
           pages: input.snapshot.pages,
           audit: input.audit,
           createdAt: now,
@@ -61,18 +72,22 @@ function buildService(
     });
   const books = { save } as unknown as BookRepository;
   const upload = jest.fn().mockResolvedValue(undefined);
+  const remove = jest.fn().mockResolvedValue(undefined);
   const signedUrl = jest
     .fn()
     .mockImplementation((path: string) =>
       Promise.resolve(`https://signed.example/${path}`),
     );
-  const storage = { upload, signedUrl } as unknown as BookStorage;
+  const storage = { upload, remove, signedUrl } as unknown as BookStorage;
   const generate = options.imageFails
     ? jest.fn().mockRejectedValue(new Error('image provider down'))
     : jest.fn().mockResolvedValue({
         data: Buffer.from('image'),
         mimeType: 'image/png',
         model: 'image-model',
+        ...(options.imageCostUsd !== undefined
+          ? { usage: { costUsd: options.imageCostUsd } }
+          : {}),
       });
   const imageGenerator = { generate } as unknown as ImageGeneratorPort;
   const configService = new ConfigService(
@@ -91,7 +106,7 @@ function buildService(
     fakePinoLogger(),
   );
 
-  return { service, save, upload, signedUrl, generate };
+  return { service, save, upload, remove, signedUrl, generate };
 }
 
 function firstSaveInput(save: jest.Mock): SaveBookInput {
@@ -206,5 +221,141 @@ describe('BookPersistenceService', () => {
     });
 
     expect(generate).not.toHaveBeenCalled();
+  });
+
+  it('stores the authoritative user dedication instead of model-invented text (SPEC-038 S6)', async () => {
+    const { service, save } = buildService();
+    const result = await service.persistWithUsage({
+      userId: 'user-1',
+      profileId: 'student-1',
+      book: { ...BOOK, dedication: 'Texto inventado por el modelo' },
+      dedication: { to: 'Abuela', reason: 'su cumpleaños', position: 'start' },
+      model: 'gemini-test',
+      promptVersion: 'book/v2',
+      storyConfig: STORY_CONFIG,
+      generationJobId: 'job-1',
+    });
+
+    const input = firstSaveInput(save);
+    expect(input.snapshot.dedication).toBe('Para Abuela: su cumpleaños');
+    expect(input.dedication).toEqual({
+      to: 'Abuela',
+      reason: 'su cumpleaños',
+      position: 'start',
+    });
+    expect(result.book.dedication).toBe('Para Abuela: su cumpleaños');
+    expect(result.book.dedicationTo).toBe('Abuela');
+    expect(result.book.dedicationReason).toBe('su cumpleaños');
+    expect(result.book.dedicationPosition).toBe('start');
+  });
+
+  it('omits the dedication when the user did not provide one', async () => {
+    const { service, save } = buildService();
+
+    const result = await service.persistWithUsage({
+      userId: 'user-1',
+      profileId: 'student-1',
+      book: { ...BOOK, dedication: 'Texto inventado por el modelo' },
+      model: 'gemini-test',
+      promptVersion: 'book/v2',
+      storyConfig: STORY_CONFIG,
+      generationJobId: 'job-1',
+    });
+
+    expect(firstSaveInput(save).snapshot.dedication).toBeUndefined();
+    expect(result.book.dedication).toBeUndefined();
+    expect(result.book.dedicationTo).toBeUndefined();
+  });
+
+  it('records explicit null cost when no provider reports a monetary amount (SPEC-038 S11)', async () => {
+    const { service, save } = buildService();
+
+    const result = await service.persistWithUsage({
+      userId: 'user-1',
+      profileId: 'student-1',
+      book: BOOK,
+      model: 'gemini-test',
+      promptVersion: 'book/v2',
+      usage: { inputTokens: 10, outputTokens: 20 },
+      storyConfig: STORY_CONFIG,
+      generationJobId: 'job-1',
+    });
+
+    const input = firstSaveInput(save);
+    expect(input.audit.costUsd).toBeNull();
+    expect(input.audit.inputTokens).toBe(10);
+    expect(input.audit.outputTokens).toBe(20);
+    expect(result.usage).toEqual({
+      inputTokens: 10,
+      outputTokens: 20,
+      costUsd: null,
+    });
+  });
+
+  it('aggregates text and image provider costs on the version audit (SPEC-038 S11)', async () => {
+    const { service, save } = buildService({
+      imagesEnabled: true,
+      imageCostUsd: 0.001,
+    });
+
+    const result = await service.persistWithUsage({
+      userId: 'user-1',
+      profileId: 'student-1',
+      book: BOOK,
+      model: 'google/gemini-3.8-flash',
+      promptVersion: 'book/v2',
+      usage: { inputTokens: 10, outputTokens: 20, costUsd: 0.0042 },
+      storyConfig: STORY_CONFIG,
+      generationJobId: 'job-1',
+    });
+
+    expect(firstSaveInput(save).audit.costUsd).toBeCloseTo(0.0052, 6);
+    expect(result.usage.costUsd).toBeCloseTo(0.0052, 6);
+  });
+
+  it('cleans up uploaded images best-effort when the DB save fails (SPEC-038 S9)', async () => {
+    const { service, upload, remove, save } = buildService({
+      imagesEnabled: true,
+      saveFails: true,
+    });
+
+    await expect(
+      service.persistWithUsage({
+        userId: 'user-1',
+        profileId: 'student-1',
+        book: BOOK,
+        model: 'gemini-test',
+        promptVersion: 'book/v2',
+        storyConfig: STORY_CONFIG,
+        generationJobId: 'job-1',
+      }),
+    ).rejects.toThrow('db save failed');
+
+    const uploadedPaths = upload.mock.calls.map(
+      (call: unknown[]) => call[0] as string,
+    );
+    expect(uploadedPaths).toHaveLength(1);
+    expect(remove).toHaveBeenCalledWith(uploadedPaths);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('still surfaces the DB failure when image cleanup also fails', async () => {
+    const { service, remove } = buildService({
+      imagesEnabled: true,
+      saveFails: true,
+    });
+    remove.mockRejectedValue(new Error('storage down'));
+
+    await expect(
+      service.persistWithUsage({
+        userId: 'user-1',
+        profileId: 'student-1',
+        book: BOOK,
+        model: 'gemini-test',
+        promptVersion: 'book/v2',
+        storyConfig: STORY_CONFIG,
+        generationJobId: 'job-1',
+      }),
+    ).rejects.toThrow('db save failed');
   });
 });
