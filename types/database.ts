@@ -501,6 +501,10 @@ export type StudentSettings = Tables<'student_settings'>
 export type Story = Tables<'stories'> & {
     /** SPEC-037: structured backend book pages (optional for legacy/summary). */
     pages?: StoryPage[];
+    /** SPEC-038: resolved book options (optional for legacy/summary). */
+    storySize?: string;
+    audience?: string;
+    customStructure?: string;
 };
 export type UsageSession = Tables<'usage_sessions'>
 
