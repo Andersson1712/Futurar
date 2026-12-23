@@ -16,3 +16,10 @@ export const INPUT_MODES: readonly InputMode[] = [
   'touch',
 ];
 export const VOICE_GENDERS: readonly VoiceGender[] = ['female', 'male', 'auto'];
+
+export type ReadingSpeed = 'slow' | 'normal' | 'fast';
+export const READING_SPEEDS: readonly ReadingSpeed[] = [
+  'slow',
+  'normal',
+  'fast',
+];

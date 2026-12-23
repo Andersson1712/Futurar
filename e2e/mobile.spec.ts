@@ -133,7 +133,7 @@ async function goToBookOptions(page: Page): Promise<void> {
   await page.locator('[data-option]', { hasText: 'Un bosque' }).click();
   await page.locator('[data-option]', { hasText: 'Una estrella' }).click();
   await page.locator('[data-option]', { hasText: 'Acuarela' }).click();
-  await expect(page.getByText('Personalizá tu cuento')).toBeVisible();
+  await expect(page.getByText('¿Este cuento lleva dedicatoria?')).toBeVisible();
 }
 
 async function openTeacherPanel(page: Page): Promise<void> {
@@ -448,7 +448,7 @@ for (const viewport of PHONE_VIEWPORTS) {
       await maybeScreenshot(page, `${viewport.label}-floating-controls`);
     });
 
-    test('book options wizard uses container-query columns without overflow', async ({
+    test('dedication step keeps container-query layout without overflow', async ({
       page,
     }) => {
       await goToBookOptions(page);
@@ -461,9 +461,12 @@ for (const viewport of PHONE_VIEWPORTS) {
       }));
       expect(panel.containerType).toBe('inline-size');
       expect(panel.containerName).toContain('wizard');
-      expect(await computedGridColumns(page, '.wizard-choice-grid')).toBe(
-        viewport.wizardCols,
-      );
+      await expect(
+        page.getByRole('button', { name: 'Sí, lleva dedicatoria' }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: 'No, sin dedicatoria' }),
+      ).toBeVisible();
       await maybeScreenshot(page, `${viewport.label}-wizard-options`);
     });
 
@@ -772,7 +775,9 @@ test.describe('tablet 768x1024', () => {
     expect(rail.width).toBeGreaterThanOrEqual(83);
     expect(rail.width).toBeLessThanOrEqual(85);
     expect(rail.flexDirection).toBe('column');
-    expect(await computedGridColumns(page, '.wizard-choice-grid')).toBe(3);
+    await expect(
+      page.getByRole('button', { name: 'Sí, lleva dedicatoria' }),
+    ).toBeVisible();
     await maybeScreenshot(page, 'tablet-768x1024-wizard-options');
   });
 });
@@ -810,8 +815,7 @@ test.describe('desktop 1440x900', () => {
     await page.locator('[data-option]', { hasText: 'Un bosque' }).click();
     await page.locator('[data-option]', { hasText: 'Una estrella' }).click();
     await page.locator('[data-option]', { hasText: 'Acuarela' }).click();
-    await expect(page.getByText('Personalizá tu cuento')).toBeVisible();
-    expect(await computedGridColumns(page, '.wizard-choice-grid')).toBe(3);
+    await expect(page.getByText('¿Este cuento lleva dedicatoria?')).toBeVisible();
     await assertNoHorizontalOverflow(page);
     await assertTouchTargets(page);
 

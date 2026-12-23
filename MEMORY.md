@@ -37,6 +37,9 @@
 - Docs (SPEC-025): README EN/ES, CONTRIBUTING/SECURITY/COC, ADRs, guides; README says Gemini+OpenRouter, migrations 0000→0016, real modules/flags.
 - Backend books have structured pages (no `CAPÍTULO` markers); never split them as chapters — use `pages` / `parseStoryPages`.
 
+- Student reader fixes (feat/student-reader-fixes): wizard step 5 asks only dedication (student contacts from `/profiles/:id/contacts`; size/audience from profile); StoryDetails Guardar replaced by favorite toggle; StoryReader shows only Salir + dynamic Abrir/Leer/Pausar/Reanudar, highlights spoken words (audio timeupdate or speech boundary), smooth 920ms page turn, mutes assistant while reading; per-student `book_reading_speed` (slow/normal/fast, migration 0018) drives audio playbackRate and speech rate. Design proposals in `design/book-reader/` (chosen: 01-libro-abierto-cercano).
+- Reading speed API field: `bookReadingSpeed` in profile settings DTO/payload; DB column `student_settings.book_reading_speed` default 'normal'.
+
 ## Next Steps
 - [ ] Owner: rotate key; create private `book-images` bucket + set `BOOK_IMAGES_ENABLED=true` in prod (needed for page illustrations; existing books not retroactive); `AI_SECRETS_MASTER_KEY`; `LOG_LEVEL=info`; apply migrations 0011+0012+0015+0016+0017 on non-local DBs.
 - [x] SPEC-029B/C, 032, 031, 031B, 033D, 033B, 034, 035, FocusStage, 036 merged. SPEC-037/038/039 implemented locally; PR to `dev` pending.

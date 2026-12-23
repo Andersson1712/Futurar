@@ -21,6 +21,10 @@ import {
 import type { Student, StudentSettings } from '../types/database';
 import { ApiError } from '../services/backendApi';
 import { t } from '../utils/messages';
+import {
+    READING_SPEEDS,
+    READING_SPEED_LABEL_KEYS,
+} from '../utils/storySettings';
 
 interface StudentWithSettings extends Student {
     student_settings?: StudentSettings | null;
@@ -376,7 +380,8 @@ const StudentEditor: React.FC<StudentEditorProps> = ({
             communication: initialModules.communication ?? true
         },
         book_story_size: (student?.student_settings?.book_story_size as string) || 'medium',
-        book_audience: (student?.student_settings?.book_audience as string) || 'child'
+        book_audience: (student?.student_settings?.book_audience as string) || 'child',
+        book_reading_speed: (student?.student_settings?.book_reading_speed as string) || 'normal'
     });
 
     // Elements Data (SPEC-023 catalog)
@@ -597,7 +602,8 @@ const StudentEditor: React.FC<StudentEditorProps> = ({
                 voice_gender: settingsData.voice_gender,
                 modules: settingsData.modules,
                 book_story_size: settingsData.book_story_size,
-                book_audience: settingsData.book_audience
+                book_audience: settingsData.book_audience,
+                book_reading_speed: settingsData.book_reading_speed
             }
         );
     };
@@ -1052,6 +1058,32 @@ const StudentEditor: React.FC<StudentEditorProps> = ({
                                             type="button"
                                             onClick={() => setSettingsData(prev => ({ ...prev, book_story_size: opt.value }))}
                                             className={`py-3 px-4 rounded-xl border-2 text-sm font-bold transition-all ${settingsData.book_story_size === opt.value
+                                                ? 'border-primary bg-primary/20 text-white'
+                                                : 'border-white/10 hover:border-white/30 text-gray-400'
+                                                }`}
+                                        >
+                                            {opt.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
+                            {/* Velocidad de lectura del cuento */}
+                            <div className="p-4 bg-background-dark rounded-xl border border-border-accent">
+                                <label className="block font-bold mb-4 flex items-center gap-2">
+                                    <span className="material-symbols-outlined text-primary">record_voice_over</span>
+                                    {t('editor.bookReadingSpeed')}
+                                </label>
+                                <div className="flex flex-wrap gap-3">
+                                    {READING_SPEEDS.map((value) => ({
+                                        value,
+                                        label: t(READING_SPEED_LABEL_KEYS[value])
+                                    })).map(opt => (
+                                        <button
+                                            key={opt.value}
+                                            type="button"
+                                            onClick={() => setSettingsData(prev => ({ ...prev, book_reading_speed: opt.value }))}
+                                            className={`py-3 px-4 rounded-xl border-2 text-sm font-bold transition-all ${settingsData.book_reading_speed === opt.value
                                                 ? 'border-primary bg-primary/20 text-white'
                                                 : 'border-white/10 hover:border-white/30 text-gray-400'
                                                 }`}

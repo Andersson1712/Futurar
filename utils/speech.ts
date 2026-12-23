@@ -12,6 +12,7 @@ export interface SpeakOptions {
     lang?: string;
     onStart?: () => void;
     onEnd?: () => void;
+    onBoundary?: (charIndex: number) => void;
 }
 
 export interface VoiceLike {
@@ -141,7 +142,10 @@ export const speak = (text: string, options: SpeakOptions = {}): SpeechSynthesis
         synth.resume();
     }
 
-    const opts = { ...defaultOptions, ...options };
+    const provided = Object.fromEntries(
+        Object.entries(options).filter(([, value]) => value !== undefined)
+    );
+    const opts = { ...defaultOptions, ...provided };
     const utterance = new SpeechSynthesisUtterance(text);
     const voice = resolveVoice();
 
@@ -161,6 +165,11 @@ export const speak = (text: string, options: SpeakOptions = {}): SpeechSynthesis
     }
     if (opts.onEnd) {
         utterance.onend = opts.onEnd;
+    }
+    if (opts.onBoundary) {
+        utterance.onboundary = (event: SpeechSynthesisEvent) => {
+            opts.onBoundary?.(event.charIndex);
+        };
     }
 
     const dispatch = (): void => {
@@ -190,6 +199,26 @@ export const stopSpeaking = (): void => {
     clearPendingSpeak();
     if (typeof window !== 'undefined' && window.speechSynthesis) {
         window.speechSynthesis.cancel();
+    }
+};
+
+/**
+ * Pauses the current utterance without cancelling it (read-aloud pause).
+ */
+export const pauseSpeaking = (): void => {
+    if (typeof window === 'undefined' || !window.speechSynthesis) return;
+    if (window.speechSynthesis.speaking) {
+        window.speechSynthesis.pause();
+    }
+};
+
+/**
+ * Resumes a paused utterance.
+ */
+export const resumeSpeaking = (): void => {
+    if (typeof window === 'undefined' || !window.speechSynthesis) return;
+    if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
     }
 };
 
@@ -229,6 +258,8 @@ export const isSpeaking = (): boolean => {
 export default {
     speak,
     stopSpeaking,
+    pauseSpeaking,
+    resumeSpeaking,
     speakOption,
     announceBreak,
     announceResume,

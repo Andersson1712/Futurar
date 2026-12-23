@@ -3,6 +3,7 @@ import type {
   FontSize,
   InputMode,
   LineHeight,
+  ReadingSpeed,
   VoiceGender,
 } from './profile-settings.types';
 
@@ -31,6 +32,7 @@ export interface ProfileSettings {
   modules: ProfileModules;
   bookStorySize: StorySize;
   bookAudience: Audience;
+  bookReadingSpeed: ReadingSpeed;
 }
 
 export interface Profile {
@@ -103,6 +105,7 @@ export const DEFAULT_PROFILE_SETTINGS: ProfileSettings = {
   modules: DEFAULT_PROFILE_MODULES,
   bookStorySize: 'medium',
   bookAudience: 'child',
+  bookReadingSpeed: 'normal',
 };
 
 export interface ProfileRepository {

@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { configureSpeechVoice, pickSpanishVoice, speak, stopSpeaking, type VoiceLike } from './speech';
+import {
+  configureSpeechVoice,
+  pauseSpeaking,
+  pickSpanishVoice,
+  resumeSpeaking,
+  speak,
+  stopSpeaking,
+  type VoiceLike,
+} from './speech';
 
 const VOICES: VoiceLike[] = [
   { name: 'English (US)', lang: 'en-US' },
@@ -62,6 +70,7 @@ class FakeUtterance {
   voice: unknown = null;
   onstart: (() => void) | null = null;
   onend: (() => void) | null = null;
+  onboundary: ((event: { charIndex: number }) => void) | null = null;
 
   constructor(text: string) {
     this.text = text;
@@ -79,6 +88,7 @@ function installSpeechSynthesis(options: {
     pending: options.pending ?? false,
     paused: false,
     cancel: vi.fn(),
+    pause: vi.fn(),
     resume: vi.fn(),
     speak: vi.fn(),
     getVoices: vi.fn(() => voices),
@@ -144,6 +154,50 @@ describe('speech synthesis', () => {
       vi.advanceTimersByTime(60);
 
       expect(synth.speak).toHaveBeenCalledTimes(1);
+    } finally {
+      restore();
+    }
+  });
+
+  it('keeps the default rate when callers pass an undefined rate', () => {
+    const { synth, restore } = installSpeechSynthesis({
+      voices: [{ name: 'Google español', lang: 'es-AR' }],
+    });
+
+    try {
+      speak('uno');
+      speak('dos', { rate: undefined });
+      speak('tres', { rate: 1.3 });
+
+      const rates = synth.speak.mock.calls.map(
+        (call) => (call[0] as unknown as FakeUtterance).rate,
+      );
+      expect(rates).toEqual([0.9, 0.9, 1.3]);
+    } finally {
+      restore();
+    }
+  });
+
+  it('forwards word boundary events and pauses/resumes speech', () => {
+    const { synth, restore } = installSpeechSynthesis({
+      voices: [{ name: 'Google español', lang: 'es-AR' }],
+      speaking: false,
+    });
+
+    try {
+      const onBoundary = vi.fn();
+      speak('Hola mundo', { onBoundary });
+      const utterance = synth.speak.mock.calls[0]?.[0] as unknown as FakeUtterance;
+      utterance.onboundary?.({ charIndex: 5 });
+      expect(onBoundary).toHaveBeenCalledWith(5);
+
+      synth.speaking = true;
+      pauseSpeaking();
+      expect(synth.pause).toHaveBeenCalledTimes(1);
+
+      synth.paused = true;
+      resumeSpeaking();
+      expect(synth.resume).toHaveBeenCalledTimes(1);
     } finally {
       restore();
     }

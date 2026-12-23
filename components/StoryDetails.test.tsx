@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import StoryDetails from './StoryDetails';
 import { ScanSettingsProvider } from '../contexts/ScanSettingsContext';
 import { generateStoryPDF } from '../utils/pdfGenerator';
-import { saveBookDedication } from '../services/backendBooks';
+import { saveBookDedication, setBookFavorite } from '../services/backendBooks';
 import { t } from '../utils/messages';
 import type { Story } from '../types/database';
 
@@ -11,6 +11,8 @@ vi.mock('../utils/speech', () => ({
   speak: vi.fn(),
   speakOption: vi.fn(),
   stopSpeaking: vi.fn(),
+  pauseSpeaking: vi.fn(),
+  resumeSpeaking: vi.fn(),
   announceBreak: vi.fn(),
   announceResume: vi.fn(),
   configureSpeechVoice: vi.fn(),
@@ -28,6 +30,7 @@ vi.mock('../utils/pdfGenerator', () => ({
 vi.mock('../services/backendBooks', () => ({
   saveBookDedication: vi.fn(),
   clearBookDedication: vi.fn(),
+  setBookFavorite: vi.fn(),
 }));
 
 vi.mock('../services/backendContacts', () => ({
@@ -119,12 +122,52 @@ describe('StoryDetails scanning and PDF dedication choice (SPEC-037)', () => {
     expect(optionElement(container, 'read')).toBeInTheDocument();
     expect(optionElement(container, 'pdf')).toBeInTheDocument();
     expect(optionElement(container, 'epub')).toBeInTheDocument();
-    expect(optionElement(container, 'save')).toBeInTheDocument();
+    expect(container.querySelector('[data-option="save"]')).toBeNull();
+    expect(optionElement(container, 'favorite')).toBeInTheDocument();
     expect(optionElement(container, 'back')).toBeInTheDocument();
     expect(optionElement(container, 'menu')).toBeInTheDocument();
 
     fireEvent.pointerDown(optionElement(container, 'read'));
     expect(onRead).toHaveBeenCalledTimes(1);
+  });
+
+  it('replaces Guardar with Marcar como favorito and toggles it', async () => {
+    vi.mocked(setBookFavorite).mockResolvedValue({
+      id: 'book-1',
+      title: STORY.title,
+      pageCount: 2,
+      version: 1,
+      isFavorite: true,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    });
+    const onFavoriteChange = vi.fn();
+
+    const { container } = renderDetails({ onFavoriteChange, isFavorite: false });
+
+    expect(screen.queryByText('Guardar')).not.toBeInTheDocument();
+    expect(optionElement(container, 'favorite').textContent).toContain(
+      t('reader.favoriteAdd'),
+    );
+
+    fireEvent.pointerDown(optionElement(container, 'favorite'));
+
+    await waitFor(() => {
+      expect(setBookFavorite).toHaveBeenCalledWith('book-1', true);
+    });
+    expect(onFavoriteChange).toHaveBeenCalledWith(true);
+    await waitFor(() => {
+      expect(optionElement(container, 'favorite').textContent).toContain(
+        t('reader.favoriteRemove'),
+      );
+    });
+  });
+
+  it('does not offer favorite for items that are not books', () => {
+    const { container } = renderDetails({ bookId: undefined, designId: 'design-1' });
+
+    expect(container.querySelector('[data-option="favorite"]')).toBeNull();
+    expect(container.querySelector('[data-option="save"]')).toBeNull();
   });
 
   it('asks whether the PDF carries a dedication and downloads without one', async () => {

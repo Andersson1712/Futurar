@@ -9,6 +9,8 @@ vi.mock('../utils/speech', () => ({
   speak: vi.fn(),
   speakOption: vi.fn(),
   stopSpeaking: vi.fn(),
+  pauseSpeaking: vi.fn(),
+  resumeSpeaking: vi.fn(),
   announceBreak: vi.fn(),
   announceResume: vi.fn(),
   configureSpeechVoice: vi.fn(),
@@ -19,10 +21,12 @@ vi.mock('../utils/audio', () => ({
   playSelectionSound: vi.fn(),
 }));
 
-const { requestBookGenerationMock, followJobMock } = vi.hoisted(() => ({
-  requestBookGenerationMock: vi.fn(),
-  followJobMock: vi.fn(),
-}));
+const { requestBookGenerationMock, followJobMock, listProfileContactsMock } =
+  vi.hoisted(() => ({
+    requestBookGenerationMock: vi.fn(),
+    followJobMock: vi.fn(),
+    listProfileContactsMock: vi.fn(),
+  }));
 
 vi.mock('../services/bookGeneration', async (importOriginal) => {
   const actual =
@@ -35,6 +39,10 @@ vi.mock('../services/bookGeneration', async (importOriginal) => {
     followJob: (...args: unknown[]) => followJobMock(...args),
   };
 });
+
+vi.mock('../services/backendContacts', () => ({
+  listProfileContacts: (...args: unknown[]) => listProfileContactsMock(...args),
+}));
 
 vi.mock('../services/backendProfiles', async (importOriginal) => {
   const actual =
@@ -59,6 +67,16 @@ vi.mock('../services/backendProfiles', async (importOriginal) => {
     })),
   };
 });
+
+const CONTACT = {
+  id: 'contact-1',
+  profileId: 'student-1',
+  name: 'Ana',
+  relationship: 'mamá',
+  dedicationReason: 'su cumpleaños',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+};
 
 function makeProfile(
   settings?: Partial<NonNullable<ProfilePayload['settings']>>,
@@ -141,15 +159,16 @@ async function openBookOptions(profile: ProfilePayload | null) {
   fireEvent.pointerDown(optionContaining('Una estrella'));
   await screen.findByText(t('wizard.styleTitle'));
   fireEvent.pointerDown(optionContaining('Acuarela'));
-  await screen.findByText(t('wizard.bookOptionsTitle'));
+  await screen.findByText(t('wizard.dedicationQuestion'));
 
   return view;
 }
 
-describe('StudentApp book options and request contract (SPEC-038)', () => {
+describe('StudentApp book dedication step and request contract (S1)', () => {
   beforeEach(() => {
     localStorage.clear();
     vi.clearAllMocks();
+    listProfileContactsMock.mockResolvedValue([CONTACT]);
     followJobMock.mockResolvedValue({
       id: 'job-1',
       bookId: 'book-1',
@@ -170,11 +189,7 @@ describe('StudentApp book options and request contract (SPEC-038)', () => {
     });
   });
 
-  it('initializes size/audience from the profile and ignores stale localStorage', async () => {
-    localStorage.setItem(
-      'futurar_story_config',
-      JSON.stringify({ storySize: 'large', customStructure: 'estructura vieja' }),
-    );
+  it('asks only for dedication and sends profile size/audience without a dedication', async () => {
     requestBookGenerationMock.mockResolvedValue({
       jobId: 'job-1',
       status: 'queued',
@@ -182,14 +197,14 @@ describe('StudentApp book options and request contract (SPEC-038)', () => {
 
     await openBookOptions(makeProfile({ bookStorySize: 'small', bookAudience: 'adult' }));
 
-    expect(
-      screen.getByRole('button', { name: /Pequeño/ }),
-    ).toHaveAttribute('aria-pressed', 'true');
-    expect(
-      screen.getByRole('button', { name: /Adultos/ }),
-    ).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(t('wizard.dedicationQuestion'))).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: t('wizard.dedicationYes') })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: t('wizard.dedicationNo') })).toBeInTheDocument();
+    expect(screen.queryByText('Tamaño del cuento')).not.toBeInTheDocument();
+    expect(screen.queryByText('Audiencia')).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
 
-    fireEvent.pointerDown(buttonNamed(t('wizard.createBook')));
+    fireEvent.pointerDown(buttonNamed(t('wizard.dedicationNo')));
 
     await waitFor(() => {
       expect(requestBookGenerationMock).toHaveBeenCalledWith(
@@ -207,7 +222,7 @@ describe('StudentApp book options and request contract (SPEC-038)', () => {
     });
   });
 
-  it('lets the student choose options, custom structure and dedication', async () => {
+  it("lists the student's saved contacts and sends the chosen dedication", async () => {
     requestBookGenerationMock.mockResolvedValue({
       jobId: 'job-1',
       status: 'queued',
@@ -215,21 +230,12 @@ describe('StudentApp book options and request contract (SPEC-038)', () => {
 
     await openBookOptions(makeProfile({ bookStorySize: 'medium', bookAudience: 'child' }));
 
-    fireEvent.pointerDown(buttonNamed(t('wizard.storySizeLarge')));
-    fireEvent.pointerDown(buttonNamed(t('wizard.audienceTeen')));
+    fireEvent.pointerDown(buttonNamed(t('wizard.dedicationYes')));
 
-    fireEvent.change(
-      screen.getByLabelText(t('wizard.customStructureLabel')),
-      { target: { value: 'Empieza con un misterio.' } },
-    );
-    fireEvent.change(screen.getByLabelText(t('wizard.dedicationToLabel')), {
-      target: { value: 'Ana' },
-    });
-    fireEvent.change(screen.getByLabelText(t('wizard.dedicationReasonLabel')), {
-      target: { value: 'su cumpleaños' },
-    });
-    fireEvent.pointerDown(buttonNamed(t('wizard.dedicationEnd')));
-    fireEvent.pointerDown(buttonNamed(t('wizard.createBook')));
+    expect(await screen.findByText('Ana · mamá')).toBeInTheDocument();
+    expect(screen.getByText(t('wizard.dedicationContactsTitle'))).toBeInTheDocument();
+
+    fireEvent.pointerDown(buttonNamed('Ana · mamá'));
 
     await waitFor(() => {
       expect(requestBookGenerationMock).toHaveBeenCalledWith(
@@ -238,19 +244,52 @@ describe('StudentApp book options and request contract (SPEC-038)', () => {
           scenery: 'Un bosque',
           mission: 'Una estrella',
           style: 'Acuarela',
-          storySize: 'large',
-          audience: 'teen',
-          customStructure: 'Empieza con un misterio.',
+          storySize: 'medium',
+          audience: 'child',
           dedication: {
             to: 'Ana',
             reason: 'su cumpleaños',
-            position: 'end',
+            position: 'start',
           },
           profileId: 'student-1',
         },
         expect.anything(),
       );
     });
+  });
+
+  it('shows an empty hint when the student has no saved contacts', async () => {
+    listProfileContactsMock.mockResolvedValue([]);
+
+    await openBookOptions(makeProfile());
+    fireEvent.pointerDown(buttonNamed(t('wizard.dedicationYes')));
+
+    expect(
+      await screen.findByText(t('wizard.dedicationContactsEmpty')),
+    ).toBeInTheDocument();
+    expect(requestBookGenerationMock).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(buttonNamed(t('wizard.back')));
+    expect(
+      await screen.findByText(t('wizard.dedicationQuestion')),
+    ).toBeInTheDocument();
+  });
+
+  it('shows an error with retry when contacts fail to load', async () => {
+    listProfileContactsMock
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce([CONTACT]);
+
+    await openBookOptions(makeProfile());
+    fireEvent.pointerDown(buttonNamed(t('wizard.dedicationYes')));
+
+    expect(
+      await screen.findByText(t('wizard.dedicationContactsError')),
+    ).toBeInTheDocument();
+
+    fireEvent.pointerDown(buttonNamed(t('wizard.dedicationRetry')));
+
+    expect(await screen.findByText('Ana · mamá')).toBeInTheDocument();
   });
 
   it('omits untouched size/audience when the profile has no defaults', async () => {
@@ -263,14 +302,7 @@ describe('StudentApp book options and request contract (SPEC-038)', () => {
 
     await openBookOptions(profile);
 
-    expect(
-      screen.getByRole('button', { name: /Mediano/ }),
-    ).toHaveAttribute('aria-pressed', 'true');
-    expect(
-      screen.getByRole('button', { name: /Infantil/ }),
-    ).toHaveAttribute('aria-pressed', 'true');
-
-    fireEvent.pointerDown(buttonNamed(t('wizard.createBook')));
+    fireEvent.pointerDown(buttonNamed(t('wizard.dedicationNo')));
 
     await waitFor(() => {
       const [request] = requestBookGenerationMock.mock.calls[0];
@@ -280,6 +312,7 @@ describe('StudentApp book options and request contract (SPEC-038)', () => {
       });
       expect(request).not.toHaveProperty('storySize');
       expect(request).not.toHaveProperty('audience');
+      expect(request).not.toHaveProperty('dedication');
     });
   });
 
@@ -317,7 +350,8 @@ describe('StudentApp book options and request contract (SPEC-038)', () => {
     });
 
     await openBookOptions(makeProfile({ bookStorySize: 'small', bookAudience: 'teen' }));
-    fireEvent.pointerDown(buttonNamed(t('wizard.createBook')));
+    fireEvent.pointerDown(buttonNamed(t('wizard.dedicationYes')));
+    fireEvent.pointerDown(await screen.findByText('Ana · mamá'));
 
     await screen.findByText('La aventura del dragón');
     expect(screen.getByText(t('reader.bookSizeLabel', { size: t('wizard.storySizeSmall') }))).toBeInTheDocument();
@@ -329,13 +363,13 @@ describe('StudentApp book options and request contract (SPEC-038)', () => {
     fireEvent.pointerDown(optionContaining(t('reader.readBook')));
 
     await screen.findByText(t('reader.openBook'));
-    fireEvent.click(screen.getByText(t('reader.openBook')));
+    fireEvent.pointerDown(buttonNamed(t('reader.openBook')));
     expect(
       await screen.findAllByText('Para Ana: su cumpleaños'),
     ).not.toHaveLength(0);
   });
 
-  it('has no axe violations in the book options form', async () => {
+  it('has no axe violations in the dedication question step', async () => {
     const { container } = await openBookOptions(makeProfile());
 
     await expectNoA11yViolations(container);

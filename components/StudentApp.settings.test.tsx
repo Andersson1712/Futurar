@@ -9,6 +9,8 @@ vi.mock('../utils/speech', () => ({
   speak: vi.fn(),
   speakOption: vi.fn(),
   stopSpeaking: vi.fn(),
+  pauseSpeaking: vi.fn(),
+  resumeSpeaking: vi.fn(),
   announceBreak: vi.fn(),
   announceResume: vi.fn(),
   configureSpeechVoice: vi.fn(),
