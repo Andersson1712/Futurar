@@ -15,6 +15,8 @@ vi.mock('../utils/speech', () => ({
   speak: vi.fn(),
   speakOption: vi.fn(),
   stopSpeaking: vi.fn(),
+  pauseSpeaking: vi.fn(),
+  resumeSpeaking: vi.fn(),
   announceBreak: vi.fn(),
   announceResume: vi.fn(),
   configureSpeechVoice: vi.fn(),
@@ -179,9 +181,9 @@ describe('StudentApp public entry (SPEC-024)', () => {
     fireEvent.pointerDown(optionContaining('Una estrella'));
     await screen.findByText(t('wizard.styleTitle'));
     fireEvent.pointerDown(optionContaining('Acuarela'));
-    await screen.findByText(t('wizard.bookOptionsTitle'));
+    await screen.findByText(t('wizard.dedicationQuestion'));
     fireEvent.pointerDown(
-      screen.getByRole('button', { name: t('wizard.createBook') }),
+      screen.getByRole('button', { name: t('wizard.dedicationNo') }),
     );
 
     await screen.findByText(t('wizard.generatingTitle'));
