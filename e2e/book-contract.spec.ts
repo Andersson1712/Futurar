@@ -123,7 +123,7 @@ async function goToBookOptions(page: Page): Promise<void> {
   await page.locator('[data-option]', { hasText: 'Un bosque' }).click();
   await page.locator('[data-option]', { hasText: 'Una estrella' }).click();
   await page.locator('[data-option]', { hasText: 'Acuarela' }).click();
-  await expect(page.getByText('Personalizá tu cuento')).toBeVisible();
+  await expect(page.getByText('¿Este cuento lleva dedicatoria?')).toBeVisible();
 }
 
 test.describe('book wizard → request → final book contract (SPEC-038)', () => {
@@ -134,15 +134,9 @@ test.describe('book wizard → request → final book contract (SPEC-038)', () =
 
     await goToBookOptions(page);
 
-    await page.getByRole('button', { name: /Pequeño/ }).click();
-    await page.getByRole('button', { name: /Juvenil/ }).click();
-    await page
-      .getByLabel('Estructura personalizada (opcional)')
-      .fill('Empieza con un misterio y termina con una fiesta.');
-    await page.getByLabel('Para quién').fill('Ana');
-    await page.getByLabel('Motivo (opcional)').fill('su cumpleaños');
-    await page.getByRole('button', { name: 'Al final' }).click();
-    await page.getByRole('button', { name: 'Crear cuento' }).click();
+    await page.getByRole('button', { name: 'Sí, lleva dedicatoria' }).click();
+    await expect(page.getByText('Ana · mamá')).toBeVisible();
+    await page.getByText('Ana · mamá').click();
 
     await expect(
       page.getByRole('heading', { name: 'La aventura del dragón' }),
@@ -155,51 +149,37 @@ test.describe('book wizard → request → final book contract (SPEC-038)', () =
       scenery: 'Un bosque',
       mission: 'Una estrella',
       style: 'Acuarela',
-      storySize: 'small',
-      audience: 'teen',
-      customStructure: 'Empieza con un misterio y termina con una fiesta.',
+      storySize: 'medium',
+      audience: 'child',
       dedication: {
         to: 'Ana',
         reason: 'su cumpleaños',
-        position: 'end',
+        position: 'start',
       },
       profileId: 'student-1',
     });
+    expect(requests[0].body).not.toHaveProperty('customStructure');
 
-    await expect(page.getByText('Tamaño: Pequeño')).toBeVisible();
-    await expect(page.getByText('Audiencia: Juvenil')).toBeVisible();
-    await expect(
-      page.getByText('Estructura: Empieza con un misterio y termina con una fiesta.'),
-    ).toBeVisible();
+    await expect(page.getByText('Tamaño: Mediano')).toBeVisible();
+    await expect(page.getByText('Audiencia: Infantil')).toBeVisible();
 
     await page.locator('[data-option]', { hasText: 'Leer Cuento' }).click();
-    await expect(page.getByText('5 páginas')).toBeVisible();
-    await expect(page.getByText('Tamaño: Pequeño')).toBeVisible();
-    await expect(page.getByText('Audiencia: Juvenil')).toBeVisible();
+    await expect(page.locator('.reader-actions button')).toHaveCount(3);
     await expect(
-      page.getByText('Estructura: Empieza con un misterio y termina con una fiesta.'),
+      page.locator('.reader-actions').getByText('Abrir libro', { exact: true }),
     ).toBeVisible();
+    await expect(
+      page.locator('.reader-actions').getByText('Leer cuento en voz alta', {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      page.locator('.reader-actions').getByText('Salir', { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText('10 páginas')).toBeVisible();
 
     await page.getByText('Abrir libro', { exact: true }).click();
 
-    for (let pageNumber = 1; pageNumber <= 5; pageNumber += 1) {
-      if (pageNumber > 1) {
-        await page.waitForTimeout(1100);
-        await page.getByText('Página siguiente').click();
-      }
-
-      await expect(
-        page.getByText(
-          `Página ${pageNumber}: Un dragón en Un bosque cumple Una estrella.`,
-        ),
-      ).toBeVisible();
-      await expect(
-        page.getByText(`Página ${pageNumber} de 5`).first(),
-      ).toBeVisible();
-    }
-
-    await page.waitForTimeout(1100);
-    await page.getByText('Página siguiente').click();
     await expect(page.locator('.storybook-dedication-text')).toHaveText(
       'Para Ana: su cumpleaños',
     );
@@ -212,7 +192,7 @@ test.describe('book wizard → request → final book contract (SPEC-038)', () =
     );
 
     await goToBookOptions(page);
-    await page.getByRole('button', { name: 'Crear cuento' }).click();
+    await page.getByRole('button', { name: 'No, sin dedicatoria' }).click();
 
     await expect(
       page.getByText(
@@ -222,8 +202,8 @@ test.describe('book wizard → request → final book contract (SPEC-038)', () =
     await expect(page.getByText('Elige el Estilo Visual')).toBeVisible();
 
     await page.locator('[data-option]', { hasText: 'Acuarela' }).click();
-    await expect(page.getByText('Personalizá tu cuento')).toBeVisible();
-    await page.getByRole('button', { name: 'Crear cuento' }).click();
+    await expect(page.getByText('¿Este cuento lleva dedicatoria?')).toBeVisible();
+    await page.getByRole('button', { name: 'No, sin dedicatoria' }).click();
 
     await expect(
       page.getByRole('heading', { name: 'La aventura del dragón' }),

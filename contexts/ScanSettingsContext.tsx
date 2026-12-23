@@ -27,6 +27,9 @@ export interface ProfileScanSettings {
 
 interface ScanSettingsContextType extends ScanSettings {
     scanColumns: number;
+    /** True while a story is being read aloud; silences the assistant. */
+    assistantMuted: boolean;
+    setAssistantMuted: (muted: boolean) => void;
     setScanInterval: (interval: number) => void;
     toggleVoice: () => void;
     togglePause: () => void;
@@ -87,9 +90,14 @@ export const ScanSettingsProvider: React.FC<ScanSettingsProviderProps> = ({
         () => onGoToMenu || null
     );
     const [isModalOpen, setIsModalOpen] = useState(false);
+    const [assistantMuted, setAssistantMutedState] = useState(false);
 
     const setModalOpen = useCallback((open: boolean) => {
         setIsModalOpen(open);
+    }, []);
+
+    const setAssistantMuted = useCallback((muted: boolean) => {
+        setAssistantMutedState(muted);
     }, []);
 
     // Update settings when initial settings change
@@ -187,7 +195,9 @@ export const ScanSettingsProvider: React.FC<ScanSettingsProviderProps> = ({
         <ScanSettingsContext.Provider
             value={{
                 scanInterval,
-                voiceEnabled,
+                voiceEnabled: voiceEnabled && !assistantMuted,
+                assistantMuted,
+                setAssistantMuted,
                 isPaused,
                 soundEnabled,
                 setScanInterval,

@@ -1,30 +1,35 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
-  clearBookDedication,
-  requestBookNarration,
-  saveBookDedication,
-  setBookFavorite,
-  type BookNarrationPayload,
+    requestBookNarration,
+    type BookNarrationPayload,
 } from '../services/backendBooks';
-import { formatDedication } from '../services/bookMappers';
-import {
-  listProfileContacts,
-  type ProfileContactPayload,
-} from '../services/backendContacts';
-import { useDialogA11y } from '../hooks/useDialogA11y';
+import { useScanSettingsOptional } from '../contexts/ScanSettingsContext';
 import { playSelectionSound } from '../utils/audio';
-import { speak, stopSpeaking, speakOption } from '../utils/speech';
+import {
+    speak,
+    stopSpeaking,
+    speakOption,
+    pauseSpeaking,
+    resumeSpeaking,
+} from '../utils/speech';
 import { t } from '../utils/messages';
 import {
     AUDIENCE_LABEL_KEYS,
+    READING_SPEED_RATE,
     STORY_SIZE_LABEL_KEYS,
     normalizeAudience,
+    normalizeReadingSpeed,
     normalizeStorySize,
 } from '../utils/storySettings';
 import { getChapterImage } from '../utils/images';
 import { parseStoryPages } from '../utils/bookPages';
-import { generateStoryPDF } from '../utils/pdfGenerator';
 import type { StoryPage } from '../types';
+
+export interface ReadAloudOptions {
+    rate?: number;
+    onBoundary?: (charIndex: number) => void;
+    onEnd?: () => void;
+}
 
 type StoryReaderProps = {
     title: string;
@@ -37,6 +42,7 @@ type StoryReaderProps = {
     storySize?: string;
     audience?: string;
     customStructure?: string;
+    readingSpeed?: string;
     onClose: () => void;
     studentId?: string;
     persisted?: boolean;
@@ -50,7 +56,7 @@ type StoryReaderProps = {
     onFavoriteChange?: (isFavorite: boolean) => void;
     initialScrollTop?: number;
     onScrollProgress?: (scrollTop: number) => void;
-    onRead: (text: string) => void;
+    onRead: (text: string, options?: ReadAloudOptions) => void;
     voiceEnabled?: boolean;
     onCreateAnother?: () => void;
     scanInterval?: number;
@@ -70,6 +76,11 @@ interface ReaderPage {
     storyPageNumber?: number;
 }
 
+interface RenderedWord {
+    text: string;
+    index: number;
+}
+
 const base64ToBlob = (audioBase64: string, mimeType: string): Blob => {
     const binary = atob(audioBase64);
     const bytes = new Uint8Array(binary.length);
@@ -80,6 +91,36 @@ const base64ToBlob = (audioBase64: string, mimeType: string): Blob => {
 
     return new Blob([bytes], { type: mimeType });
 };
+
+/** Splits a page into paragraphs of words with one global word index. */
+function splitPageParagraphs(content: string): RenderedWord[][] {
+    let counter = 0;
+
+    return content
+        .split(/\n\s*\n+/)
+        .map((paragraph) => paragraph.trim())
+        .filter(Boolean)
+        .map((paragraph) =>
+            paragraph
+                .split(/\s+/)
+                .filter(Boolean)
+                .map((text) => ({ text, index: counter++ })),
+        );
+}
+
+function countWords(content: string): number {
+    return splitPageParagraphs(content).reduce(
+        (total, paragraph) => total + paragraph.length,
+        0,
+    );
+}
+
+function wordIndexAtChar(content: string, charIndex: number): number {
+    const before = content.slice(0, Math.max(0, charIndex));
+    const matches = before.match(/\S+/g);
+
+    return matches ? Math.max(0, matches.length - 1) : 0;
+}
 
 function pressProps(action: () => void) {
     return {
@@ -142,21 +183,16 @@ const StoryReader: React.FC<StoryReaderProps> = ({
     storySize,
     audience,
     customStructure,
+    readingSpeed,
     onClose,
-    studentId,
-    persisted = false,
     bookId,
     dedication,
     dedicationPosition = 'start',
-    isFavorite: initialFavorite = false,
-    onDedicationChange,
-    onFavoriteChange,
     initialScrollTop = 0,
     onScrollProgress,
     onRead,
     voiceEnabled = true,
-    onCreateAnother,
-    scanInterval = 3000
+    scanInterval = 3000,
 }) => {
     const [scanIndex, setScanIndex] = useState(0);
     const [isOpen, setIsOpen] = useState(false);
@@ -165,13 +201,14 @@ const StoryReader: React.FC<StoryReaderProps> = ({
     const [turnCount, setTurnCount] = useState(0);
     const [pageAnnouncement, setPageAnnouncement] = useState('');
     const lastAnnouncedRef = useRef('');
-    const [isSaving, setIsSaving] = useState(false);
-    const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
-    const [saveMessage, setSaveMessage] = useState<string | null>(null);
     const [isSpeaking, setIsSpeaking] = useState(false);
+    const [isReadingAloud, setIsReadingAloud] = useState(false);
+    const [isPausedReading, setIsPausedReading] = useState(false);
+    const [currentWordIndex, setCurrentWordIndex] = useState<number | null>(null);
+    const readingAloudRef = useRef(false);
+    const pausedRef = useRef(false);
     const [narrationStatus, setNarrationStatus] = useState<string | null>(null);
     const hasSelectedRef = useRef(false);
-    const [pdfProgress, setPdfProgress] = useState<string>('');
     const previewRef = useRef<HTMLDivElement>(null);
     const scrollSaveTimeoutRef = useRef<number | null>(null);
     const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -179,29 +216,19 @@ const StoryReader: React.FC<StoryReaderProps> = ({
     const narrationTokenRef = useRef(0);
     const blobUrlRef = useRef<string | null>(null);
 
-    // Dedication + favorite (SPEC-022)
-    const [showDedicationModal, setShowDedicationModal] = useState(false);
-    const [contacts, setContacts] = useState<ProfileContactPayload[]>([]);
-    const [dedicationName, setDedicationName] = useState('');
-    const [dedicationReason, setDedicationReason] = useState('');
-    const [dedicationAt, setDedicationAt] = useState<'start' | 'end'>(
-        dedicationPosition,
-    );
-    const [isSavingDedication, setIsSavingDedication] = useState(false);
-    const [isFavorite, setIsFavorite] = useState(initialFavorite);
-    const dedicationDialogRef = useRef<HTMLDivElement>(null);
-    const dedicationNameInputRef = useRef<HTMLInputElement>(null);
+    const scanSettings = useScanSettingsOptional();
+    const muteAssistantSetting = scanSettings?.setAssistantMuted;
+    const speedMultiplier = READING_SPEED_RATE[normalizeReadingSpeed(readingSpeed)];
 
-    useDialogA11y(
-        dedicationDialogRef,
-        showDedicationModal,
-        () => setShowDedicationModal(false),
-        { initialFocusRef: dedicationNameInputRef },
+    // S5: the assistant voice stays silent while the story is read aloud.
+    const applyReadingAloud = useCallback(
+        (active: boolean) => {
+            readingAloudRef.current = active;
+            setIsReadingAloud(active);
+            muteAssistantSetting?.(active);
+        },
+        [muteAssistantSetting],
     );
-
-    useEffect(() => {
-        setIsFavorite(initialFavorite);
-    }, [initialFavorite]);
 
     const storyPages = useMemo(
         () => parseStoryPages(content, inputPages),
@@ -241,6 +268,14 @@ const StoryReader: React.FC<StoryReaderProps> = ({
         storyPages.find((page) => page.imageUrl)?.imageUrl ??
         getChapterImage(scenery, 0);
 
+    const renderedParagraphs = useMemo<RenderedWord[][]>(
+        () =>
+            currentBookPage?.kind === 'story'
+                ? splitPageParagraphs(currentBookPage.content)
+                : [],
+        [currentBookPage],
+    );
+
     const currentPageAnnouncement =
         currentBookPage?.kind === 'story' && currentBookPage.storyPageNumber
             ? t('reader.pageIndicator', {
@@ -251,20 +286,22 @@ const StoryReader: React.FC<StoryReaderProps> = ({
               ? 'Dedicatoria'
               : '';
 
-    // Announce every page change visually and aloud (SPEC-037 D4)
+    // Announce every page change visually and aloud (SPEC-037 D4), except
+    // while the story narration owns the audio output (S5).
     useEffect(() => {
         if (!isOpen || !currentPageAnnouncement) return;
         if (lastAnnouncedRef.current === currentPageAnnouncement) return;
 
         lastAnnouncedRef.current = currentPageAnnouncement;
         setPageAnnouncement(currentPageAnnouncement);
-        if (voiceEnabled) speak(currentPageAnnouncement);
+        if (voiceEnabled && !readingAloudRef.current) {
+            speak(currentPageAnnouncement);
+        }
     }, [isOpen, safePageIndex, currentPageAnnouncement, voiceEnabled]);
 
-    const showToast = useCallback((message: string) => {
-        setSaveMessage(message);
-        setTimeout(() => setSaveMessage(null), 3000);
-    }, []);
+    useEffect(() => {
+        setCurrentWordIndex(null);
+    }, [safePageIndex]);
 
     const stopNarration = useCallback(() => {
         narrationTokenRef.current += 1;
@@ -274,6 +311,7 @@ const StoryReader: React.FC<StoryReaderProps> = ({
         if (audio) {
             audio.onended = null;
             audio.onerror = null;
+            audio.ontimeupdate = null;
             audio.pause();
             audio.src = '';
             audioRef.current = null;
@@ -291,11 +329,15 @@ const StoryReader: React.FC<StoryReaderProps> = ({
             blobUrlRef.current = null;
         }
 
+        pausedRef.current = false;
+        setIsPausedReading(false);
+        setCurrentWordIndex(null);
         setIsSpeaking(false);
-    }, []);
+        applyReadingAloud(false);
+    }, [applyReadingAloud]);
 
     const playAudioPayload = useCallback(
-        (payload: BookNarrationPayload): Promise<void> =>
+        (payload: BookNarrationPayload, totalWords: number): Promise<void> =>
             new Promise<void>((resolve, reject) => {
                 const blob = base64ToBlob(
                     payload.audioBase64,
@@ -305,11 +347,17 @@ const StoryReader: React.FC<StoryReaderProps> = ({
                 blobUrlRef.current = url;
                 const audio = new Audio(url);
                 audioRef.current = audio;
+                audio.playbackRate = speedMultiplier;
                 let settled = false;
+
+                const clearWordSync = () => {
+                    audio.ontimeupdate = null;
+                };
 
                 const cleanup = () => {
                     audio.onended = null;
                     audio.onerror = null;
+                    clearWordSync();
 
                     if (blobUrlRef.current === url) {
                         URL.revokeObjectURL(url);
@@ -344,6 +392,24 @@ const StoryReader: React.FC<StoryReaderProps> = ({
                     resolve();
                 }
 
+                if (totalWords > 0) {
+                    audio.ontimeupdate = () => {
+                        const duration = audio.duration;
+
+                        if (!Number.isFinite(duration) || duration <= 0) return;
+
+                        const ratio = Math.min(
+                            1,
+                            Math.max(0, audio.currentTime / duration),
+                        );
+                        const index = Math.min(
+                            totalWords - 1,
+                            Math.floor(ratio * totalWords),
+                        );
+                        setCurrentWordIndex(index);
+                    };
+                }
+
                 audioCancelRef.current = cancel;
                 audio.onended = () => finish();
                 audio.onerror = () => finish(new Error('Audio playback failed'));
@@ -351,7 +417,7 @@ const StoryReader: React.FC<StoryReaderProps> = ({
                     .play()
                     .catch((error: unknown) => finish(error));
             }),
-        [],
+        [speedMultiplier],
     );
 
     const storyPageNumberOffset = dedication && dedicationPosition === 'start' ? 1 : 0;
@@ -368,24 +434,93 @@ const StoryReader: React.FC<StoryReaderProps> = ({
                 setTurnDirection('next');
                 setPageIndex(index);
                 setTurnCount((count) => count + 1);
+                setCurrentWordIndex(0);
             }
         },
         [bookPages.length, storyPageNumberOffset, storyPages.length],
     );
 
+    const waitWhilePaused = useCallback(async () => {
+        while (pausedRef.current) {
+            await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+    }, []);
+
+    const beginBrowserReading = useCallback(
+        (options?: { keepStatus?: boolean }) => {
+            stopNarration();
+            stopSpeaking();
+            if (!options?.keepStatus) setNarrationStatus(null);
+            applyReadingAloud(true);
+            const token = narrationTokenRef.current;
+            let pageNumber = 1;
+
+            const readPage = () => {
+                if (token !== narrationTokenRef.current) return;
+                const page = storyPages[pageNumber - 1];
+
+                if (!page) {
+                    setIsSpeaking(false);
+                    setCurrentWordIndex(null);
+                    applyReadingAloud(false);
+                    return;
+                }
+
+                showStoryPage(pageNumber);
+                setIsSpeaking(true);
+
+                onRead(page.content, {
+                    rate: 0.9 * speedMultiplier,
+                    onBoundary: (charIndex: number) => {
+                        if (token !== narrationTokenRef.current) return;
+                        setCurrentWordIndex(
+                            wordIndexAtChar(page.content, charIndex),
+                        );
+                    },
+                    onEnd: () => {
+                        if (token !== narrationTokenRef.current) return;
+
+                        if (pageNumber >= storyPages.length) {
+                            setIsSpeaking(false);
+                            setCurrentWordIndex(null);
+                            applyReadingAloud(false);
+                            return;
+                        }
+
+                        pageNumber += 1;
+                        setCurrentWordIndex(null);
+                        readPage();
+                    },
+                });
+            };
+
+            readPage();
+        },
+        [
+            applyReadingAloud,
+            onRead,
+            showStoryPage,
+            speedMultiplier,
+            stopNarration,
+            storyPages,
+        ],
+    );
+
     const playBackendNarration = useCallback(async () => {
         if (!bookId) {
-            onRead(content);
+            beginBrowserReading();
             return;
         }
 
         stopNarration();
         stopSpeaking();
         setNarrationStatus(null);
+        applyReadingAloud(true);
         const token = narrationTokenRef.current;
 
         try {
-            let payload = await requestBookNarration(bookId, 1);
+            let page = 1;
+            let payload = await requestBookNarration(bookId, page);
 
             if (token !== narrationTokenRef.current) return;
             if (payload.totalPages < 1) {
@@ -393,11 +528,17 @@ const StoryReader: React.FC<StoryReaderProps> = ({
             }
 
             setIsSpeaking(true);
-            let page = 1;
 
             for (;;) {
-                showStoryPage(payload.page ?? page);
-                await playAudioPayload(payload);
+                await waitWhilePaused();
+                if (token !== narrationTokenRef.current) return;
+
+                const resolvedPage = payload.page ?? page;
+                showStoryPage(resolvedPage);
+                const totalWords = countWords(
+                    storyPages[resolvedPage - 1]?.content ?? '',
+                );
+                await playAudioPayload(payload, totalWords);
 
                 if (token !== narrationTokenRef.current) return;
                 if (page >= payload.totalPages) break;
@@ -409,14 +550,49 @@ const StoryReader: React.FC<StoryReaderProps> = ({
             }
 
             setIsSpeaking(false);
+            setCurrentWordIndex(null);
+            applyReadingAloud(false);
         } catch (error) {
             if (token !== narrationTokenRef.current) return;
 
             setIsSpeaking(false);
             setNarrationStatus(t('reader.narrationError'));
-            onRead(content);
+            beginBrowserReading({ keepStatus: true });
         }
-    }, [bookId, content, onRead, playAudioPayload, showStoryPage, stopNarration]);
+    }, [
+        applyReadingAloud,
+        beginBrowserReading,
+        bookId,
+        playAudioPayload,
+        showStoryPage,
+        storyPages,
+        stopNarration,
+        waitWhilePaused,
+    ]);
+
+    const togglePauseReading = useCallback(() => {
+        if (!readingAloudRef.current) return;
+
+        const nextPaused = !pausedRef.current;
+        pausedRef.current = nextPaused;
+        setIsPausedReading(nextPaused);
+
+        const audio = audioRef.current;
+
+        if (audio) {
+            if (nextPaused) {
+                audio.pause();
+            } else {
+                void audio.play().catch(() => undefined);
+            }
+        }
+
+        if (nextPaused) {
+            pauseSpeaking();
+        } else {
+            resumeSpeaking();
+        }
+    }, []);
 
     const handleClose = useCallback(() => {
         stopNarration();
@@ -426,10 +602,26 @@ const StoryReader: React.FC<StoryReaderProps> = ({
 
     useEffect(() => {
         return () => {
-            stopNarration();
+            narrationTokenRef.current += 1;
+            const audio = audioRef.current;
+            if (audio) {
+                audio.onended = null;
+                audio.onerror = null;
+                audio.ontimeupdate = null;
+                audio.pause();
+                audio.src = '';
+                audioRef.current = null;
+            }
+            audioCancelRef.current?.();
+            audioCancelRef.current = null;
+            if (blobUrlRef.current) {
+                URL.revokeObjectURL(blobUrlRef.current);
+                blobUrlRef.current = null;
+            }
+            muteAssistantSetting?.(false);
             stopSpeaking();
         };
-    }, [stopNarration]);
+    }, [muteAssistantSetting]);
 
     // Restore the legacy preview scroll position (SPEC-014)
     useEffect(() => {
@@ -467,9 +659,11 @@ const StoryReader: React.FC<StoryReaderProps> = ({
             setPageIndex(0);
             setIsOpen(false);
             lastAnnouncedRef.current = '';
-            if (voiceEnabledRef.current) {
+            if (voiceEnabledRef.current && !readingAloudRef.current) {
                 setTimeout(() => {
-                    speak('¡Cuento listo! ¿Qué deseas hacer?');
+                    if (!readingAloudRef.current) {
+                        speak('¡Cuento listo! ¿Qué deseas hacer?');
+                    }
                 }, 1000);
             }
         }
@@ -480,277 +674,105 @@ const StoryReader: React.FC<StoryReaderProps> = ({
         setTurnDirection('next');
         setPageIndex(0);
         setTurnCount((count) => count + 1);
+        setCurrentWordIndex(null);
     }, []);
 
-    const goNextPage = useCallback(() => {
-        if (!isOpen) {
-            openBook();
-            return;
-        }
-        if (safePageIndex >= bookPages.length - 1) return;
-        setTurnDirection('next');
-        setPageIndex(safePageIndex + 1);
-        setTurnCount((count) => count + 1);
-    }, [bookPages.length, isOpen, openBook, safePageIndex]);
-
-    const goPrevPage = useCallback(() => {
-        if (!isOpen || safePageIndex <= 0) return;
-        setTurnDirection('prev');
-        setPageIndex(safePageIndex - 1);
-        setTurnCount((count) => count + 1);
-    }, [isOpen, safePageIndex]);
-
+    // Once the reading view is open or reading, only Salir / Pausar (or
+    // Reanudar) remain; Abrir libro and Leer disappear (S4 + handoff).
     const actionOptions = useMemo<ActionOption[]>(() => {
-        const options: ActionOption[] = [];
+        const exitOption: ActionOption = {
+            id: 'home',
+            label: t('reader.exit'),
+            icon: 'home',
+            description: t('reader.home'),
+        };
 
         if (!isOpen) {
-            options.push({
-                id: 'open',
-                label: t('reader.openBook'),
-                icon: 'menu_book',
-                description: 'Abrir el libro y pasar a la primera página',
-            });
-        } else {
-            options.push(
+            return [
                 {
-                    id: 'prev',
-                    label: t('reader.prevPage'),
-                    icon: 'chevron_left',
-                    description: 'Volver a la página anterior',
+                    id: 'open',
+                    label: t('reader.openBook'),
+                    icon: 'menu_book',
+                    description: 'Abrir el libro y pasar a la primera página',
                 },
                 {
-                    id: 'next',
-                    label: t('reader.nextPage'),
-                    icon: 'chevron_right',
-                    description: 'Pasar a la página siguiente',
+                    id: 'read',
+                    label: t('reader.read'),
+                    icon: 'volume_up',
+                    description: 'Leer cuento en voz alta',
                 },
-            );
+                exitOption,
+            ];
         }
 
-        options.push(
+        if (isReadingAloud) {
+            return [
+                isPausedReading
+                    ? {
+                          id: 'resume',
+                          label: t('reader.resumeReading'),
+                          icon: 'play_arrow',
+                          description: t('reader.resumeReading'),
+                      }
+                    : {
+                          id: 'pause',
+                          label: t('reader.pauseReading'),
+                          icon: 'pause',
+                          description: t('reader.pauseReading'),
+                      },
+                exitOption,
+            ];
+        }
+
+        return [
             {
                 id: 'read',
                 label: t('reader.read'),
                 icon: 'volume_up',
                 description: 'Leer cuento en voz alta',
             },
-            {
-                id: 'save',
-                label: t('reader.save'),
-                icon: 'bookmark',
-                description: 'Guardar en mi biblioteca',
-            },
-            {
-                id: 'dedication',
-                label: t('reader.dedication'),
-                icon: 'auto_stories',
-                description: t('reader.dedicationTitle'),
-            },
-            {
-                id: 'favorite',
-                label: isFavorite
-                    ? t('reader.favoriteRemove')
-                    : t('reader.favoriteAdd'),
-                icon: isFavorite ? 'star' : 'star_border',
-                description: isFavorite
-                    ? t('reader.favoriteRemove')
-                    : t('reader.favoriteAdd'),
-            },
-            {
-                id: 'pdf',
-                label: t('reader.pdf'),
-                icon: 'picture_as_pdf',
-                description: 'Descargar como PDF',
-            },
-            {
-                id: 'new',
-                label: t('reader.other'),
-                icon: 'restart_alt',
-                description: 'Crear otro cuento',
-            },
-            {
-                id: 'home',
-                label: 'Salir',
-                icon: 'home',
-                description: t('reader.home'),
-            },
-        );
-
-        return options;
-    }, [isOpen, isFavorite]);
+            exitOption,
+        ];
+    }, [isOpen, isReadingAloud, isPausedReading]);
 
     const optionsKey = actionOptions
         .map((option) => `${option.id}:${option.label}`)
         .join('\u0001');
-    const scanPaused =
-        isGeneratingPDF || isSaving || showDedicationModal || isSavingDedication;
     const safeScanIndex =
         actionOptions.length === 0
             ? 0
             : Math.min(scanIndex, actionOptions.length - 1);
 
-    // Reset scan focus when the option list changes (open/closed, favorite)
+    // Reset scan focus when the option list changes
     useEffect(() => {
         setScanIndex(0);
     }, [optionsKey]);
 
     // Barrido automático
     useEffect(() => {
-        if (scanPaused || actionOptions.length === 0) return;
+        if (actionOptions.length === 0) return;
 
         const timer = setInterval(() => {
             setScanIndex((prev) => (prev + 1) % actionOptions.length);
         }, scanInterval);
 
         return () => clearInterval(timer);
-    }, [scanPaused, actionOptions.length, scanInterval, optionsKey]);
+    }, [actionOptions.length, scanInterval, optionsKey]);
 
-    // Anunciar opción
+    // Anunciar opción (silenciado mientras se lee el cuento en voz alta)
     useEffect(() => {
-        if (voiceEnabled && !scanPaused) {
-            const currentOption = actionOptions[safeScanIndex];
-            if (currentOption) {
-                speakOption(currentOption.description || currentOption.label);
-            }
+        if (!voiceEnabled || isReadingAloud) return;
+        const currentOption = actionOptions[safeScanIndex];
+        if (currentOption) {
+            speakOption(currentOption.description || currentOption.label);
         }
     }, [
         safeScanIndex,
         optionsKey,
         voiceEnabled,
-        scanPaused,
+        isReadingAloud,
         actionOptions,
     ]);
-
-    // Guardar historia en biblioteca
-    const handleSaveStory = useCallback(() => {
-        // Books generated through the backend are already persisted (SPEC-008).
-        if (persisted) {
-            setSaveMessage('Tu cuento ya está en tu biblioteca');
-            if (voiceEnabled) speak('Tu cuento ya está en tu biblioteca');
-            setTimeout(() => setSaveMessage(null), 3000);
-            return;
-        }
-
-        // SPEC-032: no legacy fallback. An unpersisted story has no data
-        // layer to save to — report loudly instead of a silent success.
-        setSaveMessage('Error: este cuento no está guardado en tu biblioteca');
-        if (voiceEnabled) speak('Error: este cuento no está guardado en tu biblioteca');
-        setTimeout(() => setSaveMessage(null), 3000);
-    }, [persisted, voiceEnabled]);
-
-    // Generar PDF usando la utilidad centralizada
-    const generatePDF = async () => {
-        setIsGeneratingPDF(true);
-        setPdfProgress('Iniciando generación de PDF...');
-        if (voiceEnabled) speak('Iniciando generación de PDF. Esto puede tomar unos momentos.');
-
-        try {
-            await generateStoryPDF({
-                title,
-                content,
-                pages: inputPages,
-                protagonist,
-                scenery,
-                mission,
-                style,
-                dedication: dedication
-                    ? { text: dedication, position: dedicationPosition }
-                    : undefined,
-                onProgress: (status) => setPdfProgress(status)
-            });
-
-            setPdfProgress('¡Listo!');
-
-            if (voiceEnabled) {
-                speak('PDF descargado correctamente.');
-            }
-        } catch (error: any) {
-            console.error('Error generando PDF:', error);
-            setPdfProgress('Error al generar PDF');
-            if (voiceEnabled) {
-                speak('Error al generar el PDF: ' + (error.message || 'Error desconocido'));
-            }
-        } finally {
-            setIsGeneratingPDF(false);
-            setTimeout(() => setPdfProgress(''), 3000);
-        }
-    };
-
-    // Dedicatoria (SPEC-022)
-    const openDedication = useCallback(async () => {
-        setDedicationAt(dedicationPosition);
-        setShowDedicationModal(true);
-
-        if (!studentId || !bookId) return;
-
-        try {
-            setContacts(await listProfileContacts(studentId));
-        } catch (error) {
-            console.error('Error loading contacts:', error);
-        }
-    }, [studentId, bookId, dedicationPosition]);
-
-    const handleSaveDedication = async () => {
-        if (!bookId || !dedicationName.trim()) return;
-
-        setIsSavingDedication(true);
-        try {
-            const updated = await saveBookDedication(bookId, {
-                to: dedicationName.trim(),
-                reason: dedicationReason.trim() || undefined,
-                position: dedicationAt,
-            });
-
-            onDedicationChange?.({
-                text: formatDedication(updated) ?? '',
-                position: updated.dedicationPosition ?? 'start',
-            });
-            setShowDedicationModal(false);
-            showToast(t('reader.dedicationSaved'));
-            if (voiceEnabled) speak(t('reader.dedicationSaved'));
-        } catch (error) {
-            console.error('Error saving dedication:', error);
-            showToast(t('reader.dedicationError'));
-        } finally {
-            setIsSavingDedication(false);
-        }
-    };
-
-    const handleClearDedication = async () => {
-        if (!bookId) return;
-
-        setIsSavingDedication(true);
-        try {
-            await clearBookDedication(bookId);
-            onDedicationChange?.(null);
-            setShowDedicationModal(false);
-            showToast(t('reader.dedicationRemoved'));
-        } catch (error) {
-            console.error('Error clearing dedication:', error);
-            showToast(t('reader.dedicationError'));
-        } finally {
-            setIsSavingDedication(false);
-        }
-    };
-
-    const handleToggleFavorite = async () => {
-        if (!bookId) {
-            showToast(t('reader.favoriteError'));
-            return;
-        }
-
-        try {
-            const updated = await setBookFavorite(bookId, !isFavorite);
-            const next = updated.isFavorite ?? !isFavorite;
-
-            setIsFavorite(next);
-            onFavoriteChange?.(next);
-            showToast(t('reader.favoriteSaved'));
-        } catch (error) {
-            console.error('Error updating favorite:', error);
-            showToast(t('reader.favoriteError'));
-        }
-    };
 
     // Manejar selección
     const handleSelect = useCallback((optionId: string) => {
@@ -759,56 +781,38 @@ const StoryReader: React.FC<StoryReaderProps> = ({
 
         // Sonido de selección
         playSelectionSound();
-        stopNarration();
-        stopSpeaking();
 
-        switch (optionId) {
-            case 'open':
-                openBook();
-                break;
-            case 'next':
-                goNextPage();
-                break;
-            case 'prev':
-                goPrevPage();
-                break;
-            case 'read':
-                if (bookId) {
-                    void playBackendNarration();
-                } else {
-                    onRead(content);
-                }
-                break;
-            case 'save':
-                handleSaveStory();
-                break;
-            case 'dedication':
-                void openDedication();
-                break;
-            case 'favorite':
-                void handleToggleFavorite();
-                break;
-            case 'pdf':
-                generatePDF();
-                break;
-            case 'new':
-                onCreateAnother?.();
-                break;
-            case 'home':
-                handleClose();
-                break;
+        if (optionId === 'pause' || optionId === 'resume') {
+            togglePauseReading();
+        } else {
+            stopNarration();
+            stopSpeaking();
+
+            switch (optionId) {
+                case 'open':
+                    openBook();
+                    break;
+                case 'read':
+                    if (bookId) {
+                        void playBackendNarration();
+                    } else {
+                        beginBrowserReading();
+                    }
+                    break;
+                case 'home':
+                    handleClose();
+                    break;
+            }
         }
 
         setTimeout(() => {
             hasSelectedRef.current = false;
         }, 1000);
-    }, [bookId, content, onRead, onCreateAnother, handleClose, handleSaveStory, generatePDF, openDedication, handleToggleFavorite, playBackendNarration, stopNarration, openBook, goNextPage, goPrevPage]);
+    }, [beginBrowserReading, bookId, handleClose, openBook, playBackendNarration, stopNarration, togglePauseReading]);
 
     // Manejar teclas
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
-            if (showDedicationModal) return;
-
             if (e.code === 'Space' || e.code === 'Enter') {
                 e.preventDefault();
                 const active = actionOptions[safeScanIndex];
@@ -818,7 +822,7 @@ const StoryReader: React.FC<StoryReaderProps> = ({
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [safeScanIndex, handleSelect, showDedicationModal, actionOptions]);
+    }, [safeScanIndex, handleSelect, actionOptions]);
 
     const pageLabel =
         currentBookPage?.kind === 'story' && currentBookPage.storyPageNumber
@@ -853,17 +857,9 @@ const StoryReader: React.FC<StoryReaderProps> = ({
                         className="flex items-center gap-2 rounded-full bg-green-500/20 px-3 py-1"
                     >
                         <span className="material-symbols-outlined animate-pulse text-green-400" aria-hidden="true">volume_up</span>
-                        <span className="text-xs font-bold text-green-400">Leyendo...</span>
-                    </div>
-                )}
-                {isSaving && (
-                    <div
-                        role="status"
-                        aria-live="polite"
-                        className="flex items-center gap-2 rounded-full bg-primary/20 px-3 py-1"
-                    >
-                        <span className="material-symbols-outlined animate-spin text-primary" aria-hidden="true">progress_activity</span>
-                        <span className="text-xs font-bold text-primary">Guardando...</span>
+                        <span className="text-xs font-bold text-green-400">
+                            {isPausedReading ? 'Lectura en pausa' : 'Leyendo...'}
+                        </span>
                     </div>
                 )}
             </div>
@@ -877,17 +873,6 @@ const StoryReader: React.FC<StoryReaderProps> = ({
                     >
                         {narrationStatus}
                     </p>
-                </div>
-            )}
-
-            {/* Save Message Toast */}
-            {saveMessage && (
-                <div className={`reader-toast fixed left-1/2 top-20 z-50 flex -translate-x-1/2 items-center gap-2 rounded-xl px-6 py-3 font-bold text-white shadow-lg animate-fade-in ${saveMessage.includes('Error') ? 'bg-red-500/90' : 'bg-green-500/90'
-                    }`}>
-                    <span className="material-symbols-outlined" aria-hidden="true">
-                        {saveMessage.includes('Error') ? 'error' : 'check_circle'}
-                    </span>
-                    {saveMessage}
                 </div>
             )}
 
@@ -970,13 +955,31 @@ const StoryReader: React.FC<StoryReaderProps> = ({
                                         </div>
                                     ) : (
                                         <div className="storybook-text">
-                                            {currentBookPage.content
-                                                .split(/\n\s*\n+/)
-                                                .map((paragraph) => paragraph.trim())
-                                                .filter(Boolean)
-                                                .map((paragraph, index) => (
-                                                    <p key={index}>{paragraph}</p>
-                                                ))}
+                                            {renderedParagraphs.map((paragraph, pIndex) => (
+                                                <p key={pIndex}>
+                                                    {paragraph.map((word, wIndex) => {
+                                                        const stateClass =
+                                                            currentWordIndex !== null &&
+                                                            word.index === currentWordIndex
+                                                                ? 'is-current'
+                                                                : currentWordIndex !== null &&
+                                                                    word.index < currentWordIndex
+                                                                  ? 'is-read'
+                                                                  : '';
+                                                        return (
+                                                            <React.Fragment key={word.index}>
+                                                                {wIndex > 0 ? ' ' : ''}
+                                                                <span
+                                                                    className={`storybook-word ${stateClass}`.trim()}
+                                                                    data-word-index={word.index}
+                                                                >
+                                                                    {word.text}
+                                                                </span>
+                                                            </React.Fragment>
+                                                        );
+                                                    })}
+                                                </p>
+                                            ))}
                                         </div>
                                     )}
 
@@ -1043,7 +1046,6 @@ const StoryReader: React.FC<StoryReaderProps> = ({
                                 key={option.id}
                                 type="button"
                                 {...pressProps(() => handleSelect(option.id))}
-                                disabled={isGeneratingPDF}
                                 data-active={isActive ? 'true' : 'false'}
                                 style={{ '--i': idx } as React.CSSProperties}
                                 className={`
@@ -1051,7 +1053,7 @@ const StoryReader: React.FC<StoryReaderProps> = ({
                                     ${isActive
                                         ? 'scale-[1.02] border-2 border-white bg-primary shadow-[0_0_30px_rgba(19,127,236,0.5)]'
                                         : 'border border-slate-700 bg-slate-800 opacity-70 hover:opacity-90'}
-                                    ${isGeneratingPDF ? 'cursor-wait' : 'cursor-pointer'}
+                                    cursor-pointer
                                 `}
                             >
                                 <div className={`
@@ -1084,157 +1086,15 @@ const StoryReader: React.FC<StoryReaderProps> = ({
                         );
                     })}
 
-                    {/* Indicador de generación PDF con Progreso */}
-                    {isGeneratingPDF && (
-                        <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-yellow-500/30 bg-yellow-500/20 p-4">
-                            <div className="flex items-center gap-3">
-                                <span className="material-symbols-outlined animate-spin text-3xl text-yellow-400" aria-hidden="true">auto_awesome</span>
-                                <span className="text-lg font-bold text-yellow-400">Preparando tu PDF</span>
-                            </div>
-                            <p className="animate-pulse text-center text-sm text-yellow-200">{pdfProgress}</p>
-                        </div>
+                    {isReadingAloud && (
+                        <p className="rounded-xl border border-border-accent bg-surface-dark px-3 py-2 text-xs text-slate-400">
+                            {isPausedReading
+                                ? 'Lectura en pausa. El asistente de voz sigue en silencio.'
+                                : 'Asistente de voz en silencio: la voz del cuento tiene el turno.'}
+                        </p>
                     )}
                 </div>
             </div>
-
-            {/* Dedication Modal (SPEC-022) */}
-            {showDedicationModal && (
-                <div
-                    className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-                    role="presentation"
-                >
-                    <div
-                        ref={dedicationDialogRef}
-                        role="dialog"
-                        aria-modal="true"
-                        aria-labelledby="dedication-title"
-                        className="modal-surface modal-surface--scroll max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-600 bg-slate-800 p-6 text-white"
-                    >
-                        <h2
-                            id="dedication-title"
-                            className="mb-2 text-2xl font-black"
-                        >
-                            {t('reader.dedicationTitle')}
-                        </h2>
-                        <p className="mb-4 text-sm text-gray-400">
-                            {t('reader.dedicationHint')}
-                        </p>
-                        <p className="mb-4 text-xs text-gray-500">
-                            {t('reader.dedicationPrivacy')}
-                        </p>
-
-                        {contacts.length > 0 && (
-                            <div className="mb-4 flex flex-wrap gap-2">
-                                {contacts.map((contact) => (
-                                    <button
-                                        key={contact.id}
-                                        type="button"
-                                        {...pressProps(() => {
-                                            setDedicationName(contact.name);
-                                            setDedicationReason(
-                                                contact.dedicationReason ?? '',
-                                            );
-                                        })}
-                                        className={`min-h-11 rounded-xl border-2 px-4 py-2 text-sm font-bold transition-all ${
-                                            dedicationName === contact.name
-                                                ? 'border-primary bg-primary/20'
-                                                : 'border-white/10 text-gray-300 hover:border-white/30'
-                                        }`}
-                                    >
-                                        {contact.name} · {contact.relationship}
-                                    </button>
-                                ))}
-                            </div>
-                        )}
-
-                        <label
-                            htmlFor="reader-dedication-name"
-                            className="mb-1 block text-sm font-medium text-gray-400"
-                        >
-                            {t('reader.dedicationName')}
-                        </label>
-                        <input
-                            id="reader-dedication-name"
-                            ref={dedicationNameInputRef}
-                            type="text"
-                            value={dedicationName}
-                            onChange={(event) =>
-                                setDedicationName(event.target.value)
-                            }
-                            maxLength={80}
-                            className="mb-4 min-h-11 w-full rounded-xl border border-slate-600 bg-slate-900 px-4 py-3 focus:border-primary focus:outline-none"
-                        />
-
-                        <label
-                            htmlFor="reader-dedication-reason"
-                            className="mb-1 block text-sm font-medium text-gray-400"
-                        >
-                            {t('reader.dedicationReason')}
-                        </label>
-                        <input
-                            id="reader-dedication-reason"
-                            type="text"
-                            value={dedicationReason}
-                            onChange={(event) =>
-                                setDedicationReason(event.target.value)
-                            }
-                            maxLength={200}
-                            className="mb-4 min-h-11 w-full rounded-xl border border-slate-600 bg-slate-900 px-4 py-3 focus:border-primary focus:outline-none"
-                        />
-
-                        <p className="mb-2 text-sm font-medium text-gray-400">
-                            {t('reader.dedicationPosition')}
-                        </p>
-                        <div className="mb-6 flex gap-3">
-                            {([
-                                { value: 'start', label: t('reader.dedicationStart') },
-                                { value: 'end', label: t('reader.dedicationEnd') },
-                            ] as const).map((option) => (
-                                <button
-                                    key={option.value}
-                                    type="button"
-                                    {...pressProps(() => setDedicationAt(option.value))}
-                                    className={`min-h-11 flex-1 rounded-xl border-2 px-4 py-3 font-bold transition-all ${
-                                        dedicationAt === option.value
-                                            ? 'border-primary bg-primary/20'
-                                            : 'border-white/10 text-gray-400 hover:border-white/30'
-                                    }`}
-                                >
-                                    {option.label}
-                                </button>
-                            ))}
-                        </div>
-
-                        <div className="flex flex-col gap-3">
-                            <button
-                                type="button"
-                                {...pressProps(() => void handleSaveDedication())}
-                                disabled={!dedicationName.trim() || isSavingDedication}
-                                className="min-h-12 rounded-xl bg-primary px-4 py-3 font-bold hover:bg-primary/80 disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                                {t('reader.dedicationSave')}
-                            </button>
-                            {bookId && dedication && (
-                                <button
-                                    type="button"
-                                    {...pressProps(() => void handleClearDedication())}
-                                    disabled={isSavingDedication}
-                                    className="min-h-12 rounded-xl bg-white/5 px-4 py-3 font-bold hover:bg-white/10 disabled:opacity-50"
-                                >
-                                    {t('reader.dedicationClear')}
-                                </button>
-                            )}
-                            <button
-                                type="button"
-                                onClick={() => setShowDedicationModal(false)}
-                                className="min-h-12 rounded-xl bg-white/5 px-4 py-3 font-bold hover:bg-white/10"
-                            >
-                                {t('reader.dedicationClose')}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
 
             {/* Footer */}
             <div className="border-t border-white/10 bg-black/30 px-4 py-2 text-center">
