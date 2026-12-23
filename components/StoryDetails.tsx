@@ -1,9 +1,10 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Story } from '../types/database';
 import type { ScanOption } from '../types';
 import {
     clearBookDedication,
     saveBookDedication,
+    setBookFavorite,
 } from '../services/backendBooks';
 import {
     listProfileContacts,
@@ -42,6 +43,8 @@ interface StoryDetailsProps {
     onDedicationChange?: (
         dedication: { text: string; position: 'start' | 'end' } | null,
     ) => void;
+    isFavorite?: boolean;
+    onFavoriteChange?: (isFavorite: boolean) => void;
     scanInterval?: number;
     soundEnabled?: boolean;
     isPaused?: boolean;
@@ -96,6 +99,8 @@ const StoryDetails: React.FC<StoryDetailsProps> = ({
     onGoMenu,
     voiceEnabled = true,
     onDedicationChange,
+    isFavorite: initialFavorite = false,
+    onFavoriteChange,
     scanInterval = 3000,
     soundEnabled = true,
     isPaused = false,
@@ -118,8 +123,9 @@ const StoryDetails: React.FC<StoryDetailsProps> = ({
     const [epubStatus, setEpubStatus] = useState('');
     const [isExportingDesignPdf, setIsExportingDesignPdf] = useState(false);
     const [designPdfStatus, setDesignPdfStatus] = useState('');
-    const [isSaving, setIsSaving] = useState(false);
-    const [hasSaved, setHasSaved] = useState(false);
+    const [isFavorite, setIsFavorite] = useState(initialFavorite);
+    const [isSavingFavorite, setIsSavingFavorite] = useState(false);
+    const [favoriteStatus, setFavoriteStatus] = useState('');
     const dialogRef = useRef<HTMLDivElement>(null);
     const choiceInitialRef = useRef<HTMLButtonElement>(null);
     const dedicationNameRef = useRef<HTMLInputElement>(null);
@@ -141,18 +147,30 @@ const StoryDetails: React.FC<StoryDetailsProps> = ({
         [story.pages, story.image_url],
     );
 
-    const handleSave = () => {
-        if (isSaving || hasSaved) return;
+    useEffect(() => {
+        setIsFavorite(initialFavorite);
+    }, [initialFavorite]);
 
-        // Books generated through the backend are already persisted (SPEC-008).
-        if (persisted) {
-            setHasSaved(true);
-            if (voiceEnabled) speak('Tu cuento ya está guardado en tu biblioteca');
-            return;
+    const handleToggleFavorite = async () => {
+        if (!bookId || isSavingFavorite) return;
+
+        setIsSavingFavorite(true);
+        try {
+            const updated = await setBookFavorite(bookId, !isFavorite);
+            const next = updated.isFavorite ?? !isFavorite;
+
+            setIsFavorite(next);
+            onFavoriteChange?.(next);
+            setFavoriteStatus(t('reader.favoriteSaved'));
+            if (voiceEnabled) speak(t('reader.favoriteSaved'));
+        } catch (error) {
+            console.error('Error updating favorite:', error);
+            setFavoriteStatus(t('reader.favoriteError'));
+            if (voiceEnabled) speak(t('reader.favoriteError'));
+        } finally {
+            setIsSavingFavorite(false);
+            setTimeout(() => setFavoriteStatus(''), 3000);
         }
-
-        // SPEC-032: no legacy fallback. Never mark an unpersisted story saved.
-        if (voiceEnabled) speak('Hubo un problema al guardar el cuento.');
     };
 
     // SPEC-031B: server-side flyer PDF (designs keep no client PDF path:
@@ -415,15 +433,20 @@ const StoryDetails: React.FC<StoryDetailsProps> = ({
             });
         }
 
+        if (bookId) {
+            options.push({
+                id: 'favorite',
+                label: isFavorite
+                    ? t('reader.favoriteRemove')
+                    : t('reader.favoriteAdd'),
+                icon: isFavorite ? 'star' : 'star_border',
+                description: isFavorite
+                    ? t('reader.favoriteRemove')
+                    : t('reader.favoriteAdd'),
+            });
+        }
+
         options.push(
-            {
-                id: 'save',
-                label: hasSaved ? 'Guardado' : 'Guardar',
-                icon: hasSaved ? 'check_circle' : 'bookmark_add',
-                description: hasSaved
-                    ? 'Este cuento ya está en tu biblioteca'
-                    : 'Guardar en mi biblioteca',
-            },
             {
                 id: 'back',
                 label: t('reader.backToLibrary'),
@@ -444,7 +467,7 @@ const StoryDetails: React.FC<StoryDetailsProps> = ({
         designId,
         designPdfStatus,
         epubStatus,
-        hasSaved,
+        isFavorite,
     ]);
 
     const handleActionSelect = (option: ScanOption) => {
@@ -459,8 +482,8 @@ const StoryDetails: React.FC<StoryDetailsProps> = ({
             case 'epub':
                 void handleGenerateEPUB();
                 break;
-            case 'save':
-                handleSave();
+            case 'favorite':
+                void handleToggleFavorite();
                 break;
             case 'back':
                 onBack();
@@ -473,7 +496,11 @@ const StoryDetails: React.FC<StoryDetailsProps> = ({
 
     const scanPaused = isPaused || dialog !== null;
     const statusMessage =
-        exportStatus || epubStatus || designPdfStatus || dedicationError;
+        exportStatus ||
+        epubStatus ||
+        designPdfStatus ||
+        dedicationError ||
+        favoriteStatus;
     const storySize = normalizeStorySize(story.storySize);
     const audience = normalizeAudience(story.audience);
 

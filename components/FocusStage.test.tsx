@@ -9,6 +9,8 @@ import type { ScanOption } from '../types';
 vi.mock('../utils/speech', () => ({
   speakOption: vi.fn(),
   stopSpeaking: vi.fn(),
+  pauseSpeaking: vi.fn(),
+  resumeSpeaking: vi.fn(),
 }));
 
 vi.mock('../utils/audio', () => ({

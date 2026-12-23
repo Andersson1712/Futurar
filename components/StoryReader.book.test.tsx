@@ -2,12 +2,13 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import StoryReader from './StoryReader';
 import { t } from '../utils/messages';
-import { setBookFavorite } from '../services/backendBooks';
 
 vi.mock('../utils/speech', () => ({
   speak: vi.fn(),
   speakOption: vi.fn(),
   stopSpeaking: vi.fn(),
+  pauseSpeaking: vi.fn(),
+  resumeSpeaking: vi.fn(),
   announceBreak: vi.fn(),
   announceResume: vi.fn(),
   configureSpeechVoice: vi.fn(),
@@ -55,7 +56,6 @@ function renderReader(overrides: Record<string, unknown> = {}) {
       onClose={vi.fn()}
       onRead={vi.fn()}
       studentId="student-1"
-      bookId="book-1"
       persisted
       voiceEnabled={false}
       scanInterval={50_000}
@@ -64,65 +64,77 @@ function renderReader(overrides: Record<string, unknown> = {}) {
   );
 }
 
-describe('StoryReader storybook (SPEC-037)', () => {
+describe('StoryReader storybook (SPEC-037, S4)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('opens the book cover and turns real pages with illustrations', async () => {
+  it('offers only Salir, Abrir libro and Leer cuento en voz alta', () => {
+    renderReader();
+
+    expect(screen.getByText(t('reader.openBook'))).toBeInTheDocument();
+    expect(screen.getByText(t('reader.read'))).toBeInTheDocument();
+    expect(screen.getByText(t('reader.exit'))).toBeInTheDocument();
+
+    expect(screen.queryByText(t('reader.save'))).not.toBeInTheDocument();
+    expect(screen.queryByText(t('reader.dedication'))).not.toBeInTheDocument();
+    expect(screen.queryByText(t('reader.favoriteAdd'))).not.toBeInTheDocument();
+    expect(screen.queryByText(t('reader.nextPage'))).not.toBeInTheDocument();
+    expect(screen.queryByText(t('reader.prevPage'))).not.toBeInTheDocument();
+    expect(screen.queryByText(t('reader.other'))).not.toBeInTheDocument();
+  });
+
+  it('opens the book cover and shows the first page with its illustration', async () => {
     renderReader();
 
     expect(screen.getAllByText('La aventura del dragón').length).toBeGreaterThan(0);
-    expect(screen.getByText(t('reader.openBook'))).toBeInTheDocument();
     expect(screen.getByText(t('reader.tapToOpen'))).toBeInTheDocument();
 
     fireEvent.click(screen.getByText(t('reader.openBook')));
 
-    await screen.findByText('Había una vez un dragón curioso.');
+    await waitFor(() => {
+      expect(document.querySelector('.storybook-text')?.textContent).toContain(
+        'Había una vez un dragón curioso.',
+      );
+    });
     expect(
       screen.getByAltText('Ilustración de la página 1'),
     ).toHaveAttribute('src', 'https://signed.example/page-1.png');
     expect(screen.getAllByText('Página 1 de 2').length).toBeGreaterThan(0);
-
-    // Wait for the 1s selection debounce before the next scan selection.
-    await new Promise((resolve) => setTimeout(resolve, 1050));
-    fireEvent.click(screen.getByText(t('reader.nextPage')));
-
-    await screen.findByText('El dragón encontró la estrella perdida.');
-    expect(
-      screen.getByAltText('Ilustración de la página 2'),
-    ).toHaveAttribute('src', 'https://signed.example/page-2.png');
-    expect(screen.getAllByText('Página 2 de 2').length).toBeGreaterThan(0);
+    expect(screen.queryByText(t('reader.nextPage'))).not.toBeInTheDocument();
   });
 
-  it('shows a dedication page at the requested position and the cover dedication', () => {
-    renderReader({ dedication: 'Para Ana', dedicationPosition: 'end' });
+  it('shows a dedication page at the requested position and the cover dedication', async () => {
+    const endView = renderReader({
+      dedication: 'Para Ana',
+      dedicationPosition: 'end',
+    });
 
     expect(screen.getByText('Para Ana')).toBeInTheDocument();
+    endView.unmount();
+
+    renderReader({ dedication: 'Para Ana', dedicationPosition: 'start' });
+    fireEvent.click(screen.getByText(t('reader.openBook')));
+
+    expect(await screen.findAllByText('Para Ana')).not.toHaveLength(0);
+    expect(
+      screen.getAllByText(t('reader.dedicationTitle')).length,
+    ).toBeGreaterThan(0);
   });
 
   it('uses pointerdown for reader actions and ignores release alone', async () => {
-    vi.mocked(setBookFavorite).mockResolvedValue({
-      id: 'book-1',
-      title: 'La aventura del dragón',
-      pageCount: 2,
-      version: 1,
-      isFavorite: true,
-      createdAt: '2026-01-01T00:00:00.000Z',
-      updatedAt: '2026-01-01T00:00:00.000Z',
-    });
+    const onRead = vi.fn();
+    renderReader({ bookId: undefined, onRead });
+    const readAction = screen.getByText(t('reader.read')).closest('button');
+    expect(readAction).not.toBeNull();
 
-    renderReader();
-    const favorite = screen.getByText(t('reader.favoriteAdd')).closest('button');
-    expect(favorite).not.toBeNull();
+    fireEvent.pointerUp(readAction as HTMLElement);
+    fireEvent.click(readAction as HTMLElement, { detail: 1 });
+    expect(onRead).not.toHaveBeenCalled();
 
-    fireEvent.pointerUp(favorite as HTMLElement);
-    fireEvent.click(favorite as HTMLElement, { detail: 1 });
-    expect(setBookFavorite).not.toHaveBeenCalled();
-
-    fireEvent.pointerDown(favorite as HTMLElement);
+    fireEvent.pointerDown(readAction as HTMLElement);
     await waitFor(() => {
-      expect(setBookFavorite).toHaveBeenCalledWith('book-1', true);
+      expect(onRead).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -133,7 +145,11 @@ describe('StoryReader storybook (SPEC-037)', () => {
 
     fireEvent.click(screen.getByText(t('reader.openBook')));
 
-    await screen.findByText('Solo texto sin imagen.');
+    await waitFor(() => {
+      expect(document.querySelector('.storybook-text')?.textContent).toContain(
+        'Solo texto sin imagen.',
+      );
+    });
     expect(
       screen.getByRole('img', { name: 'Ilustración de la página 1' }),
     ).toBeInTheDocument();

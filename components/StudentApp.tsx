@@ -12,20 +12,18 @@ import { speak, stopSpeaking } from '../utils/speech';
 import { MESSAGES, messageForErrorCode, t, type MessageKey } from '../utils/messages';
 import { getRandomImage } from '../utils/images';
 import {
-    AUDIENCE_LABEL_KEYS,
-    STORY_SIZE_LABEL_KEYS,
-    STORY_SIZE_PAGES,
-    STORY_SIZES,
-    AUDIENCES,
     initialBookPreferences,
     normalizeAudience,
     normalizeStorySize,
     resolveBookPreferences,
     type Audience,
     type BookPreferences,
-    type DedicationPosition,
     type StorySize,
 } from '../utils/storySettings';
+import {
+    listProfileContacts,
+    type ProfileContactPayload,
+} from '../services/backendContacts';
 import {
     clearProgress,
     loadProgress,
@@ -268,6 +266,14 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
     const [bookPreferences, setBookPreferences] = useState<BookPreferences>(() =>
         initialBookPreferences(null),
     );
+    const [dedicationPrompt, setDedicationPrompt] = useState<'question' | 'contacts'>(
+        'question',
+    );
+    const [contacts, setContacts] = useState<ProfileContactPayload[]>([]);
+    const [contactsStatus, setContactsStatus] = useState<
+        'loading' | 'ready' | 'error'
+    >('loading');
+    const [contactsAttempt, setContactsAttempt] = useState(0);
     const newGenerationRequestedRef = useRef(true);
     const viewerProgressRef = useRef<ViewerProgress | undefined>(undefined);
 
@@ -358,6 +364,31 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
             controller.abort();
         };
     }, []);
+
+    // Step 5 dedication contacts come from the student's saved contacts (S1).
+    useEffect(() => {
+        if (step !== 'BOOK_OPTIONS' || !currentStudent?.id) return;
+
+        let cancelled = false;
+        setContactsStatus('loading');
+
+        void listProfileContacts(currentStudent.id)
+            .then((list) => {
+                if (cancelled) return;
+                setContacts(list);
+                setContactsStatus('ready');
+            })
+            .catch((error) => {
+                console.error('Error loading contacts:', error);
+                if (cancelled) return;
+                setContacts([]);
+                setContactsStatus('error');
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [step, currentStudent?.id, contactsAttempt]);
 
     // Restore wizard/viewer progress (SPEC-014)
     useEffect(() => {
@@ -482,11 +513,44 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
     );
 
     // TTS Helper - uses shared utility with callbacks for isSpeaking state
-    const speakWithState = (text: string) => {
+    const speakWithState = (
+        text: string,
+        options?: {
+            rate?: number;
+            onBoundary?: (charIndex: number) => void;
+            onEnd?: () => void;
+        },
+    ) => {
         if (!voiceEnabled || isPaused) return;
         speak(text, {
+            rate: options?.rate,
+            onBoundary: options?.onBoundary,
             onStart: () => setIsSpeaking(true),
-            onEnd: () => setIsSpeaking(false),
+            onEnd: () => {
+                setIsSpeaking(false);
+                options?.onEnd?.();
+            },
+        });
+    };
+
+    // Story narration must keep speaking while the assistant voice is muted.
+    const speakReadAloud = (
+        text: string,
+        options?: {
+            rate?: number;
+            onBoundary?: (charIndex: number) => void;
+            onEnd?: () => void;
+        },
+    ) => {
+        if (isPaused) return;
+        speak(text, {
+            rate: options?.rate,
+            onBoundary: options?.onBoundary,
+            onStart: () => setIsSpeaking(true),
+            onEnd: () => {
+                setIsSpeaking(false);
+                options?.onEnd?.();
+            },
         });
     };
 
@@ -762,12 +826,39 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
 
     const handleStyleSelect = (opt: ScanOption) => {
         setConfig(prev => ({ ...prev, style: opt.label }));
-        speakWithState(t('wizard.bookOptionsTitle'));
+        setDedicationPrompt('question');
+        setContactsAttempt(0);
+        speakWithState(t('wizard.dedicationQuestion'));
         setStep('BOOK_OPTIONS');
     };
 
     const handleBookOptionsSubmit = () => {
         setStep('GENERATING');
+    };
+
+    const handleDedicationNo = () => {
+        setBookPreferences((prev) => ({
+            ...prev,
+            dedicationTo: '',
+            dedicationReason: '',
+            dedicationPosition: 'start',
+        }));
+        handleBookOptionsSubmit();
+    };
+
+    const handleDedicationYes = () => {
+        setDedicationPrompt('contacts');
+        speakWithState(t('wizard.dedicationContactsTitle'));
+    };
+
+    const handleDedicationContactSelect = (contact: ProfileContactPayload) => {
+        setBookPreferences((prev) => ({
+            ...prev,
+            dedicationTo: contact.name,
+            dedicationReason: contact.dedicationReason ?? '',
+            dedicationPosition: 'start',
+        }));
+        handleBookOptionsSubmit();
     };
 
     const handleDesignOccasionSelect = (opt: ScanOption) => {
@@ -1519,6 +1610,10 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
                 soundEnabled={soundEnabled}
                 isPaused={scanningPaused}
                 columns={columnsCount}
+                isFavorite={config.isFavorite ?? false}
+                onFavoriteChange={(isFavorite) =>
+                    setConfig((prev) => ({ ...prev, isFavorite }))
+                }
                 studentName={currentStudent?.name}
                 studentIcon={currentStudent?.avatar_icon || 'person'}
             />,
@@ -1540,6 +1635,10 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
                     storySize={config.storySize}
                     audience={config.audience}
                     customStructure={config.customStructure}
+                    readingSpeed={
+                        (currentStudent?.student_settings?.book_reading_speed as string | undefined) ??
+                        'normal'
+                    }
                     studentId={currentStudent?.id}
                     // Tableros y diseños/presentaciones are already persisted
                     // server-side: keep the legacy auto-save off and skip
@@ -1562,7 +1661,7 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
                     initialScrollTop={initialScrollTop}
                     onScrollProgress={handleViewerScroll}
                     onClose={() => setStep('STORY_DETAILS')}
-                    onRead={speakWithState}
+                    onRead={speakReadAloud}
                     onCreateAnother={handleCreateAnother}
                     scanInterval={scanInterval}
                     voiceEnabled={voiceEnabled}
@@ -1961,10 +2060,7 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
             </div>
         );
     } else if (step === 'BOOK_OPTIONS') {
-        const selectedSizeLabel = t(STORY_SIZE_LABEL_KEYS[bookPreferences.storySize]);
-        const selectedAudienceLabel = t(
-            AUDIENCE_LABEL_KEYS[bookPreferences.audience],
-        );
+        const isContactsView = dedicationPrompt === 'contacts';
 
         content = (
             <div className="wizard-shell p-5 md:p-6">
@@ -1981,225 +2077,28 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
                         </div>
                     )}
                     <h2 className="mb-2 mt-6 text-center text-2xl font-black md:text-4xl">
-                        {t('wizard.bookOptionsTitle')}
+                        {isContactsView
+                            ? t('wizard.dedicationContactsTitle')
+                            : t('wizard.dedicationQuestion')}
                     </h2>
-                    <p className="mb-6 text-center text-base text-slate-400">
-                        {t('wizard.bookOptionsIntro')}
-                    </p>
 
-                    <form
-                        className="mx-auto flex max-w-xl flex-col gap-6 text-left"
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            handleBookOptionsSubmit();
-                        }}
-                    >
-                        <fieldset>
-                            <legend className="mb-2 text-base font-bold text-gray-200 md:text-lg">
-                                {t('wizard.storySizeLabel')}
-                            </legend>
-                            <div className="wizard-choice-grid grid gap-3" role="group" aria-label={t('wizard.storySizeLabel')}>
-                                {STORY_SIZES.map((size) => (
-                                    <button
-                                        key={size}
-                                        type="button"
-                                        aria-pressed={bookPreferences.storySize === size}
-                                        {...activateProps(() =>
-                                            setBookPreferences((prev) => ({
-                                                ...prev,
-                                                storySize: size,
-                                                storySizeTouched: true,
-                                            })),
-                                        )}
-                                        className={`min-h-11 rounded-xl border-2 p-4 text-center transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                                            bookPreferences.storySize === size
-                                                ? 'border-primary bg-primary/10'
-                                                : 'border-border-accent bg-background-dark/50 hover:border-gray-500'
-                                        }`}
-                                    >
-                                        <span className="block text-lg font-bold text-white">
-                                            {t(STORY_SIZE_LABEL_KEYS[size])}
-                                        </span>
-                                        <span className="block text-sm text-slate-400">
-                                            {t('wizard.storySizePages', {
-                                                pages: STORY_SIZE_PAGES[size],
-                                            })}
-                                        </span>
-                                    </button>
-                                ))}
-                            </div>
-                        </fieldset>
-
-                        <fieldset>
-                            <legend className="mb-2 text-base font-bold text-gray-200 md:text-lg">
-                                {t('wizard.audienceLabel')}
-                            </legend>
-                            <div className="wizard-choice-grid grid gap-3" role="group" aria-label={t('wizard.audienceLabel')}>
-                                {AUDIENCES.map((audience) => (
-                                    <button
-                                        key={audience}
-                                        type="button"
-                                        aria-pressed={bookPreferences.audience === audience}
-                                        {...activateProps(() =>
-                                            setBookPreferences((prev) => ({
-                                                ...prev,
-                                                audience,
-                                                audienceTouched: true,
-                                            })),
-                                        )}
-                                        className={`min-h-11 rounded-xl border-2 px-4 py-3 text-center text-base font-bold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                                            bookPreferences.audience === audience
-                                                ? 'border-primary bg-primary/10 text-white'
-                                                : 'border-border-accent bg-background-dark/50 text-slate-300 hover:border-gray-500'
-                                        }`}
-                                    >
-                                        {t(AUDIENCE_LABEL_KEYS[audience])}
-                                    </button>
-                                ))}
-                            </div>
-                        </fieldset>
-
-                        <div>
-                            <label
-                                htmlFor="book-custom-structure"
-                                className="mb-1 block text-base font-bold text-gray-200 md:text-lg"
-                            >
-                                {t('wizard.customStructureLabel')}
-                            </label>
-                            <textarea
-                                id="book-custom-structure"
-                                value={bookPreferences.customStructure}
-                                maxLength={500}
-                                rows={4}
-                                placeholder={t('wizard.customStructurePlaceholder')}
-                                onChange={(event) =>
-                                    setBookPreferences((prev) => ({
-                                        ...prev,
-                                        customStructure: event.target.value,
-                                    }))
-                                }
-                                className="min-h-11 w-full rounded-2xl border-2 border-white/10 bg-slate-800/80 p-4 text-lg text-white placeholder:text-gray-500 focus:border-primary focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                            />
-                            <p className="mt-1 text-sm text-gray-400">
-                                {t('wizard.customStructureHint')}
-                            </p>
-                            <p aria-live="polite" className="mt-1 text-sm font-bold text-gray-300">
-                                {t('wizard.customStructureCount', {
-                                    current: bookPreferences.customStructure.length,
-                                    total: 500,
-                                })}
-                            </p>
-                            <p className="mt-2 text-xs text-amber-400/90">
-                                {t('config.customStructurePrivacy')}
-                            </p>
-                        </div>
-
-                        <fieldset>
-                            <legend className="mb-2 text-base font-bold text-gray-200 md:text-lg">
-                                {t('wizard.dedicationLabel')}
-                            </legend>
-                            <label
-                                htmlFor="book-dedication-to"
-                                className="mb-1 block text-sm font-bold text-gray-200"
-                            >
-                                {t('wizard.dedicationToLabel')}
-                            </label>
-                            <input
-                                id="book-dedication-to"
-                                type="text"
-                                value={bookPreferences.dedicationTo}
-                                maxLength={80}
-                                placeholder={t('wizard.dedicationToPlaceholder')}
-                                onChange={(event) =>
-                                    setBookPreferences((prev) => ({
-                                        ...prev,
-                                        dedicationTo: event.target.value,
-                                    }))
-                                }
-                                className="mb-4 min-h-11 w-full rounded-2xl border-2 border-white/10 bg-slate-800/80 px-4 py-3 text-lg text-white placeholder:text-gray-500 focus:border-primary focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                            />
-
-                            <label
-                                htmlFor="book-dedication-reason"
-                                className="mb-1 block text-sm font-bold text-gray-200"
-                            >
-                                {t('wizard.dedicationReasonLabel')}
-                            </label>
-                            <input
-                                id="book-dedication-reason"
-                                type="text"
-                                value={bookPreferences.dedicationReason}
-                                maxLength={200}
-                                placeholder={t('wizard.dedicationReasonPlaceholder')}
-                                onChange={(event) =>
-                                    setBookPreferences((prev) => ({
-                                        ...prev,
-                                        dedicationReason: event.target.value,
-                                    }))
-                                }
-                                className="min-h-11 w-full rounded-2xl border-2 border-white/10 bg-slate-800/80 px-4 py-3 text-lg text-white placeholder:text-gray-500 focus:border-primary focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                            />
-                            <p className="mt-1 text-sm text-gray-400">
-                                {t('wizard.dedicationReasonHint')}
-                            </p>
-                            <p aria-live="polite" className="mt-1 text-sm font-bold text-gray-300">
-                                {t('wizard.dedicationReasonCount', {
-                                    current: bookPreferences.dedicationReason.length,
-                                    total: 200,
-                                })}
-                            </p>
-
-                            <p
-                                id="book-dedication-position-label"
-                                className="mt-4 mb-2 text-sm font-bold text-gray-200"
-                            >
-                                {t('wizard.dedicationPositionLabel')}
-                            </p>
-                            <div
-                                role="group"
-                                aria-labelledby="book-dedication-position-label"
-                                className="flex gap-3"
-                            >
-                                {([
-                                    { value: 'start' as const, labelKey: 'wizard.dedicationStart' as const },
-                                    { value: 'end' as const, labelKey: 'wizard.dedicationEnd' as const },
-                                ]).map((option) => (
-                                    <button
-                                        key={option.value}
-                                        type="button"
-                                        aria-pressed={bookPreferences.dedicationPosition === option.value}
-                                        {...activateProps(() =>
-                                            setBookPreferences((prev) => ({
-                                                ...prev,
-                                                dedicationPosition: option.value,
-                                            })),
-                                        )}
-                                        className={`min-h-11 flex-1 rounded-xl border-2 px-4 py-3 font-bold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                                            bookPreferences.dedicationPosition === option.value
-                                                ? 'border-primary bg-primary/20 text-white'
-                                                : 'border-white/10 text-gray-400 hover:border-white/30'
-                                        }`}
-                                    >
-                                        {t(option.labelKey)}
-                                    </button>
-                                ))}
-                            </div>
-                        </fieldset>
-
-                        <p className="text-sm text-slate-400">
-                            {t('wizard.storySizeLabel')}:{' '}
-                            <span className="font-bold text-white">{selectedSizeLabel}</span>{' '}
-                            • {t('wizard.audienceLabel')}:{' '}
-                            <span className="font-bold text-white">{selectedAudienceLabel}</span>
-                        </p>
-
-                        <div className="flex flex-col gap-3 sm:flex-row-reverse">
+                    {!isContactsView ? (
+                        <div className="mx-auto mt-6 flex max-w-xl flex-col gap-3">
                             <button
                                 type="button"
-                                {...activateProps(handleBookOptionsSubmit)}
-                                className="min-h-11 flex-1 rounded-2xl bg-primary px-8 py-4 text-lg font-bold transition-all hover:bg-primary/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                                {...activateProps(handleDedicationYes)}
+                                className="flex min-h-14 w-full items-center justify-center gap-3 rounded-2xl bg-primary px-6 py-4 text-lg font-bold text-white transition-all hover:bg-primary/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                             >
-                                {t('wizard.createBook')}
+                                <span className="material-symbols-outlined" aria-hidden="true">favorite</span>
+                                {t('wizard.dedicationYes')}
+                            </button>
+                            <button
+                                type="button"
+                                {...activateProps(handleDedicationNo)}
+                                className="flex min-h-14 w-full items-center justify-center gap-3 rounded-2xl bg-white px-6 py-4 text-lg font-bold text-slate-900 transition-all hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                            >
+                                <span className="material-symbols-outlined" aria-hidden="true">menu_book</span>
+                                {t('wizard.dedicationNo')}
                             </button>
                             <button
                                 type="button"
@@ -2207,12 +2106,83 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
                                     speakWithState(stepTitles.SELECT_STYLE ?? '');
                                     setStep('SELECT_STYLE');
                                 })}
-                                className="min-h-11 rounded-2xl border border-white/10 bg-white/5 px-8 py-4 text-lg font-bold text-slate-200 transition-all hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                                className="min-h-11 w-full rounded-2xl border border-white/10 bg-white/5 px-8 py-4 text-lg font-bold text-slate-200 transition-all hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                             >
                                 {t('wizard.back')}
                             </button>
                         </div>
-                    </form>
+                    ) : (
+                        <div className="mx-auto mt-6 flex max-w-xl flex-col gap-3">
+                            {contactsStatus === 'loading' && (
+                                <p
+                                    role="status"
+                                    aria-live="polite"
+                                    className="text-center text-base text-slate-300"
+                                >
+                                    {t('wizard.dedicationContactsLoading')}
+                                </p>
+                            )}
+                            {contactsStatus === 'error' && (
+                                <div className="rounded-2xl border border-red-500/40 bg-red-500/10 p-4 text-center">
+                                    <p role="alert" className="text-sm text-red-200">
+                                        {t('wizard.dedicationContactsError')}
+                                    </p>
+                                    <button
+                                        type="button"
+                                        {...activateProps(() =>
+                                            setContactsAttempt((attempt) => attempt + 1),
+                                        )}
+                                        className="mt-3 min-h-11 rounded-xl bg-white/10 px-5 py-3 font-bold text-white transition-all hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                                    >
+                                        {t('wizard.dedicationRetry')}
+                                    </button>
+                                </div>
+                            )}
+                            {contactsStatus === 'ready' && contacts.length === 0 && (
+                                <p className="text-center text-base text-slate-300">
+                                    {t('wizard.dedicationContactsEmpty')}
+                                </p>
+                            )}
+                            {contactsStatus === 'ready' &&
+                                contacts.map((contact) => (
+                                    <button
+                                        key={contact.id}
+                                        type="button"
+                                        {...activateProps(() =>
+                                            handleDedicationContactSelect(contact),
+                                        )}
+                                        className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border-2 border-border-accent bg-background-dark/50 px-5 py-4 text-left transition-all hover:border-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                                    >
+                                        <span>
+                                            <span className="block text-lg font-bold text-white">
+                                                {contact.name} · {contact.relationship}
+                                            </span>
+                                            {contact.dedicationReason && (
+                                                <span className="block text-sm text-slate-400">
+                                                    {contact.dedicationReason}
+                                                </span>
+                                            )}
+                                        </span>
+                                        <span
+                                            className="material-symbols-outlined text-primary"
+                                            aria-hidden="true"
+                                        >
+                                            favorite
+                                        </span>
+                                    </button>
+                                ))}
+                            <button
+                                type="button"
+                                {...activateProps(() => {
+                                    setDedicationPrompt('question');
+                                    speakWithState(t('wizard.dedicationQuestion'));
+                                })}
+                                className="min-h-11 w-full rounded-2xl border border-white/10 bg-white/5 px-8 py-4 text-lg font-bold text-slate-200 transition-all hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                            >
+                                {t('wizard.back')}
+                            </button>
+                        </div>
+                    )}
                 </section>
             </div>
         );

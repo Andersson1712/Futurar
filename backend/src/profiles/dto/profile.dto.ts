@@ -23,10 +23,12 @@ import {
   FONT_SIZES,
   INPUT_MODES,
   LINE_HEIGHTS,
+  READING_SPEEDS,
   VOICE_GENDERS,
   type FontSize,
   type InputMode,
   type LineHeight,
+  type ReadingSpeed,
   type VoiceGender,
 } from '../profile-settings.types';
 
@@ -217,4 +219,9 @@ export class SaveProfileSettingsDto {
   @IsOptional()
   @IsIn([...AUDIENCES])
   bookAudience?: Audience;
+
+  @ApiPropertyOptional({ enum: READING_SPEEDS })
+  @IsOptional()
+  @IsIn([...READING_SPEEDS])
+  bookReadingSpeed?: ReadingSpeed;
 }

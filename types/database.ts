@@ -298,6 +298,7 @@ export type Database = {
                     modules: Json
                     book_story_size: string
                     book_audience: string
+                    book_reading_speed: string
                 }
                 Insert: {
                     content_filter_level?: string | null
@@ -323,6 +324,7 @@ export type Database = {
                     modules?: Json
                     book_story_size?: string
                     book_audience?: string
+                    book_reading_speed?: string
                 }
                 Update: {
                     content_filter_level?: string | null
@@ -348,6 +350,7 @@ export type Database = {
                     modules?: Json
                     book_story_size?: string
                     book_audience?: string
+                    book_reading_speed?: string
                 }
                 Relationships: [
                     {
