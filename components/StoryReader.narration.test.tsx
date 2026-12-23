@@ -414,7 +414,9 @@ describe('StoryReader backend narration (SPEC-036 D9)', () => {
 
     clickAction(t('reader.read'));
 
-    expect(onRead).toHaveBeenCalledWith(PAGE_TEXT, expect.any(Object));
+    await waitFor(() => {
+      expect(onRead).toHaveBeenCalledWith(PAGE_TEXT, expect.any(Object));
+    });
     expect(speakOption).not.toHaveBeenCalled();
     expect(speak).not.toHaveBeenCalled();
 
@@ -428,12 +430,35 @@ describe('StoryReader backend narration (SPEC-036 D9)', () => {
     });
   });
 
+  it('highlights the word that starts at the speech boundary charIndex', async () => {
+    const { onRead } = renderReader({ bookId: undefined });
+    clickAction(t('reader.read'));
+    await waitFor(() => expect(onRead).toHaveBeenCalledTimes(1));
+    const [, options] = onRead.mock.calls[0] as [
+      string,
+      { onBoundary?: (index: number) => void },
+    ];
+
+    for (const [word, charIndex] of [
+      ['Había', 0],
+      ['una', PAGE_TEXT.indexOf('una')],
+      ['estrella.', PAGE_TEXT.indexOf('estrella.')],
+    ] as const) {
+      act(() => options.onBoundary?.(charIndex));
+      expect(
+        document.querySelector('.storybook-word.is-current')?.textContent,
+      ).toBe(word);
+    }
+  });
+
   it('keeps browser speech for legacy stories without bookId', async () => {
     const { onRead } = renderReader({ bookId: undefined });
 
     clickAction(t('reader.read'));
 
-    expect(onRead).toHaveBeenCalledWith(PAGE_TEXT, expect.any(Object));
+    await waitFor(() => {
+      expect(onRead).toHaveBeenCalledWith(PAGE_TEXT, expect.any(Object));
+    });
     expect(requestBookNarration).not.toHaveBeenCalled();
     expect(audioInstances).toHaveLength(0);
   });

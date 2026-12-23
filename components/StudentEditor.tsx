@@ -21,6 +21,10 @@ import {
 import type { Student, StudentSettings } from '../types/database';
 import { ApiError } from '../services/backendApi';
 import { t } from '../utils/messages';
+import {
+    READING_SPEEDS,
+    READING_SPEED_LABEL_KEYS,
+} from '../utils/storySettings';
 
 interface StudentWithSettings extends Student {
     student_settings?: StudentSettings | null;
@@ -1071,11 +1075,10 @@ const StudentEditor: React.FC<StudentEditorProps> = ({
                                     {t('editor.bookReadingSpeed')}
                                 </label>
                                 <div className="flex flex-wrap gap-3">
-                                    {[
-                                        { value: 'slow', label: t('editor.readingSpeedSlow') },
-                                        { value: 'normal', label: t('editor.readingSpeedNormal') },
-                                        { value: 'fast', label: t('editor.readingSpeedFast') }
-                                    ].map(opt => (
+                                    {READING_SPEEDS.map((value) => ({
+                                        value,
+                                        label: t(READING_SPEED_LABEL_KEYS[value])
+                                    })).map(opt => (
                                         <button
                                             key={opt.value}
                                             type="button"

@@ -533,6 +533,27 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
         });
     };
 
+    // Story narration must keep speaking while the assistant voice is muted.
+    const speakReadAloud = (
+        text: string,
+        options?: {
+            rate?: number;
+            onBoundary?: (charIndex: number) => void;
+            onEnd?: () => void;
+        },
+    ) => {
+        if (isPaused) return;
+        speak(text, {
+            rate: options?.rate,
+            onBoundary: options?.onBoundary,
+            onStart: () => setIsSpeaking(true),
+            onEnd: () => {
+                setIsSpeaking(false);
+                options?.onEnd?.();
+            },
+        });
+    };
+
     const handleStopSpeaking = () => {
         stopSpeaking();
         setIsSpeaking(false);
@@ -1640,7 +1661,7 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
                     initialScrollTop={initialScrollTop}
                     onScrollProgress={handleViewerScroll}
                     onClose={() => setStep('STORY_DETAILS')}
-                    onRead={speakWithState}
+                    onRead={speakReadAloud}
                     onCreateAnother={handleCreateAnother}
                     scanInterval={scanInterval}
                     voiceEnabled={voiceEnabled}

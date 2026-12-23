@@ -119,8 +119,13 @@ function wordIndexAtChar(content: string, charIndex: number): number {
     const before = content.slice(0, Math.max(0, charIndex));
     const matches = before.match(/\S+/g);
 
-    return matches ? Math.max(0, matches.length - 1) : 0;
+    // Speech boundary events report the first character of the word being
+    // spoken, so the tokens before it count equals the active word index.
+    return matches ? matches.length : 0;
 }
+
+// Matches the speech utility default rate; scaled by the student setting.
+const BROWSER_READ_BASE_RATE = 0.9;
 
 function pressProps(action: () => void) {
     return {
@@ -455,7 +460,8 @@ const StoryReader: React.FC<StoryReaderProps> = ({
             const token = narrationTokenRef.current;
             let pageNumber = 1;
 
-            const readPage = () => {
+            const readPage = async () => {
+                await waitWhilePaused();
                 if (token !== narrationTokenRef.current) return;
                 const page = storyPages[pageNumber - 1];
 
@@ -470,11 +476,18 @@ const StoryReader: React.FC<StoryReaderProps> = ({
                 setIsSpeaking(true);
 
                 onRead(page.content, {
-                    rate: 0.9 * speedMultiplier,
+                    rate: BROWSER_READ_BASE_RATE * speedMultiplier,
                     onBoundary: (charIndex: number) => {
                         if (token !== narrationTokenRef.current) return;
+                        const lastIndex = Math.max(
+                            0,
+                            countWords(page.content) - 1,
+                        );
                         setCurrentWordIndex(
-                            wordIndexAtChar(page.content, charIndex),
+                            Math.min(
+                                lastIndex,
+                                wordIndexAtChar(page.content, charIndex),
+                            ),
                         );
                     },
                     onEnd: () => {
@@ -489,12 +502,12 @@ const StoryReader: React.FC<StoryReaderProps> = ({
 
                         pageNumber += 1;
                         setCurrentWordIndex(null);
-                        readPage();
+                        void readPage();
                     },
                 });
             };
 
-            readPage();
+            void readPage();
         },
         [
             applyReadingAloud,
@@ -503,6 +516,7 @@ const StoryReader: React.FC<StoryReaderProps> = ({
             speedMultiplier,
             stopNarration,
             storyPages,
+            waitWhilePaused,
         ],
     );
 
@@ -618,6 +632,7 @@ const StoryReader: React.FC<StoryReaderProps> = ({
                 URL.revokeObjectURL(blobUrlRef.current);
                 blobUrlRef.current = null;
             }
+            pausedRef.current = false;
             muteAssistantSetting?.(false);
             stopSpeaking();
         };
@@ -693,13 +708,13 @@ const StoryReader: React.FC<StoryReaderProps> = ({
                     id: 'open',
                     label: t('reader.openBook'),
                     icon: 'menu_book',
-                    description: 'Abrir el libro y pasar a la primera página',
+                    description: t('reader.openBookDescription'),
                 },
                 {
                     id: 'read',
                     label: t('reader.read'),
                     icon: 'volume_up',
-                    description: 'Leer cuento en voz alta',
+                    description: t('reader.read'),
                 },
                 exitOption,
             ];
@@ -858,7 +873,7 @@ const StoryReader: React.FC<StoryReaderProps> = ({
                     >
                         <span className="material-symbols-outlined animate-pulse text-green-400" aria-hidden="true">volume_up</span>
                         <span className="text-xs font-bold text-green-400">
-                            {isPausedReading ? 'Lectura en pausa' : 'Leyendo...'}
+                            {isPausedReading ? t('reader.pausedStatus') : 'Leyendo...'}
                         </span>
                     </div>
                 )}
@@ -1089,8 +1104,8 @@ const StoryReader: React.FC<StoryReaderProps> = ({
                     {isReadingAloud && (
                         <p className="rounded-xl border border-border-accent bg-surface-dark px-3 py-2 text-xs text-slate-400">
                             {isPausedReading
-                                ? 'Lectura en pausa. El asistente de voz sigue en silencio.'
-                                : 'Asistente de voz en silencio: la voz del cuento tiene el turno.'}
+                                ? t('reader.pausedHint')
+                                : t('reader.assistantSilenced')}
                         </p>
                     )}
                 </div>

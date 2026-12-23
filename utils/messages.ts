@@ -130,6 +130,12 @@ export const TRANSLATIONS = {
   'reader.exit': 'Salir',
   'reader.pauseReading': 'Pausar lectura',
   'reader.resumeReading': 'Reanudar lectura',
+  'reader.pausedStatus': 'Lectura en pausa',
+  'reader.pausedHint':
+    'Lectura en pausa. El asistente de voz sigue en silencio.',
+  'reader.assistantSilenced':
+    'Asistente de voz en silencio: la voz del cuento tiene el turno.',
+  'reader.openBookDescription': 'Abrir el libro y pasar a la primera página',
   'reader.readBook': 'Leer Cuento',
   'reader.downloadPdf': 'Descargar PDF',
   'reader.backToLibrary': 'Volver a la Biblioteca',

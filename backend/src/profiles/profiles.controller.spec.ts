@@ -65,6 +65,7 @@ describe('ProfilesController (SPEC-021)', () => {
     ).toMatchObject({
       bookStorySize: 'medium',
       bookAudience: 'child',
+      bookReadingSpeed: 'normal',
     });
 
     const updated = await request(app.getHttpServer())
@@ -95,6 +96,7 @@ describe('ProfilesController (SPEC-021)', () => {
       .send({
         bookStorySize: 'large',
         bookAudience: 'teen',
+        bookReadingSpeed: 'slow',
         modules: { design: false, presentation: false },
         inputMode: 'touch',
       })
@@ -103,6 +105,7 @@ describe('ProfilesController (SPEC-021)', () => {
     expect(settings.body as Record<string, unknown>).toMatchObject({
       bookStorySize: 'large',
       bookAudience: 'teen',
+      bookReadingSpeed: 'slow',
       inputMode: 'touch',
       modules: {
         create: true,
@@ -126,6 +129,12 @@ describe('ProfilesController (SPEC-021)', () => {
       .expect(400);
 
     expect(response.body).toMatchObject({ code: 'VALIDATION_FAILED' });
+
+    const speedResponse = await request(app.getHttpServer())
+      .put(`/api/v1/profiles/${(created.body as { id: string }).id}/settings`)
+      .send({ bookReadingSpeed: 'warp' })
+      .expect(400);
+    expect(speedResponse.body).toMatchObject({ code: 'VALIDATION_FAILED' });
   });
 
   it('404s for foreign profiles', async () => {
