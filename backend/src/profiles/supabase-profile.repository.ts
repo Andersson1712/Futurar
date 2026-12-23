@@ -49,6 +49,7 @@ interface SettingsRow {
   modules: unknown;
   book_story_size: string | null;
   book_audience: string | null;
+  book_reading_speed: string | null;
 }
 
 interface RowResponse<T> {
@@ -216,6 +217,7 @@ export class SupabaseProfileRepository implements ProfileRepository {
           modules: settings.modules,
           book_story_size: settings.bookStorySize,
           book_audience: settings.bookAudience,
+          book_reading_speed: settings.bookReadingSpeed,
           updated_at: new Date().toISOString(),
         },
         { onConflict: 'student_id' },
@@ -290,6 +292,9 @@ function mapSettings(row: SettingsRow): ProfileSettings {
     },
     bookStorySize: (row.book_story_size as StorySize) ?? 'medium',
     bookAudience: (row.book_audience as Audience) ?? 'child',
+    bookReadingSpeed:
+      (row.book_reading_speed as ProfileSettings['bookReadingSpeed']) ??
+      'normal',
   };
 }
 

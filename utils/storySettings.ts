@@ -33,7 +33,20 @@ export interface BookRequestPreferences {
   };
 }
 
+export type ReadingSpeed = 'slow' | 'normal' | 'fast';
+
 export const STORY_SIZES: readonly StorySize[] = ['small', 'medium', 'large'];
+export const READING_SPEEDS: readonly ReadingSpeed[] = ['slow', 'normal', 'fast'];
+export const READING_SPEED_RATE: Record<ReadingSpeed, number> = {
+  slow: 0.75,
+  normal: 1,
+  fast: 1.3,
+};
+export const READING_SPEED_LABEL_KEYS: Record<ReadingSpeed, MessageKey> = {
+  slow: 'editor.readingSpeedSlow',
+  normal: 'editor.readingSpeedNormal',
+  fast: 'editor.readingSpeedFast',
+};
 export const AUDIENCES: readonly Audience[] = ['child', 'teen', 'adult'];
 
 export const STORY_SIZE_PAGES: Record<StorySize, number> = {
@@ -65,6 +78,12 @@ export function normalizeStorySize(value: unknown): StorySize | undefined {
   return value === 'small' || value === 'medium' || value === 'large'
     ? value
     : undefined;
+}
+
+export function normalizeReadingSpeed(value: unknown): ReadingSpeed {
+  return value === 'slow' || value === 'normal' || value === 'fast'
+    ? value
+    : 'normal';
 }
 
 export function normalizeAudience(value: unknown): Audience | undefined {

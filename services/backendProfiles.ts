@@ -24,6 +24,7 @@ export interface ProfileSettingsPayload {
   modules: ProfileModulesPayload;
   bookStorySize: string;
   bookAudience: string;
+  bookReadingSpeed?: string;
 }
 
 export interface ProfilePayload {
@@ -71,6 +72,7 @@ export interface ProfileSettingsInput {
   modules?: unknown;
   book_story_size?: string;
   book_audience?: string;
+  book_reading_speed?: string;
 }
 
 export interface ProfileInput {
@@ -137,6 +139,7 @@ export function mapProfileSettings(
     modules,
     book_story_size: settings.bookStorySize,
     book_audience: settings.bookAudience,
+    book_reading_speed: settings.bookReadingSpeed ?? 'normal',
   };
 }
 
@@ -211,6 +214,7 @@ export async function saveProfileSettings(
   if (settings.modules !== undefined && settings.modules !== null) body.modules = settings.modules;
   if (settings.book_story_size !== undefined && settings.book_story_size !== null) body.bookStorySize = settings.book_story_size;
   if (settings.book_audience !== undefined && settings.book_audience !== null) body.bookAudience = settings.book_audience;
+  if (settings.book_reading_speed !== undefined && settings.book_reading_speed !== null) body.bookReadingSpeed = settings.book_reading_speed;
 
   return apiFetch<ProfileSettingsPayload>(
     `/api/v1/profiles/${encodeURIComponent(profileId)}/settings`,

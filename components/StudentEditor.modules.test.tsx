@@ -80,6 +80,7 @@ describe('StudentEditor module toggles (SPEC-035)', () => {
             },
             book_story_size: 'medium',
             book_audience: 'child',
+            book_reading_speed: 'normal',
           },
         }}
         onSave={vi.fn()}
