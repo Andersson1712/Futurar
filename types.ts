@@ -39,6 +39,8 @@ export interface StoryConfig {
   id?: string;
   title?: string;
   protagonist: string;
+  /** SPEC-040: opaque protagonist photo id for a ready character sheet. */
+  protagonistPhotoId?: string;
   scenery: string;
   mission: string;
   style: string;

@@ -34,6 +34,12 @@ import { ApiError, NetworkError } from '../services/backendApi';
 import { followJob, requestBookGeneration } from '../services/bookGeneration';
 import { bookToStory } from '../services/bookMappers';
 import {
+    getCurrentProfileProtagonistPhoto,
+    hasReadySheet,
+    protagonistPhotoId,
+    type ProtagonistPhotoPayload,
+} from '../services/backendProtagonist';
+import {
     DESIGN_MESSAGE_MAX_LENGTH,
     designDetailToStory,
     getStudentDesign,
@@ -64,6 +70,8 @@ import type { ScanOption, StoryPage } from '../types';
 const MORE_OPTIONS_ID = '__more_options__';
 // Synthetic scan target that returns to the previous book wizard step.
 const WIZARD_BACK_ID = '__wizard_back__';
+// SPEC-040: synthetic protagonist option backed by the profile character sheet.
+const MY_PROTAGONIST_ID = '__my_protagonist__';
 const BOOK_WIZARD_BACK: Partial<Record<AppStep, AppStep>> = {
     SELECT_PROTAGONIST: 'MENU',
     SELECT_SCENERY: 'SELECT_PROTAGONIST',
@@ -90,6 +98,7 @@ function activateProps(action: () => void) {
 interface StoryConfig {
     id?: string;
     protagonist: string;
+    protagonistPhotoId?: string;
     scenery: string;
     mission: string;
     style: string;
@@ -671,6 +680,8 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
 
     // State for student-specific elements (loaded from database)
     const [studentProtagonists, setStudentProtagonists] = useState<ScanOption[]>([]);
+    const [readyProtagonist, setReadyProtagonist] =
+        useState<ProtagonistPhotoPayload | null>(null);
     const [studentScenarios, setStudentScenarios] = useState<ScanOption[]>([]);
     const [studentMissions, setStudentMissions] = useState<ScanOption[]>([]);
     const [studentStyles, setStudentStyles] = useState<ScanOption[]>([]);
@@ -726,7 +737,50 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
         loadStudentElements();
     }, [currentStudent?.id]);
 
-    const protagonistOptions: ScanOption[] = studentProtagonists;
+    // SPEC-040 S5: offer "Mi protagonista" only when the profile has a ready
+    // character sheet. Optional feature failures never block the text flow.
+    useEffect(() => {
+        let cancelled = false;
+        setReadyProtagonist((current) => (current === null ? current : null));
+
+        if (!currentStudent?.id) return;
+
+        void getCurrentProfileProtagonistPhoto(currentStudent.id)
+            .then((photo) => {
+                if (cancelled) return;
+                setReadyProtagonist(
+                    photo && hasReadySheet(photo) && protagonistPhotoId(photo)
+                        ? photo
+                        : null,
+                );
+            })
+            .catch(() => {
+                if (cancelled) return;
+                setReadyProtagonist((current) =>
+                    current === null ? current : null,
+                );
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [currentStudent?.id]);
+
+    const protagonistOptions: ScanOption[] = useMemo(() => {
+        const options = [...studentProtagonists];
+        const photoId = protagonistPhotoId(readyProtagonist);
+
+        if (readyProtagonist && hasReadySheet(readyProtagonist) && photoId) {
+            options.unshift({
+                id: MY_PROTAGONIST_ID,
+                label: t('wizard.myProtagonist'),
+                icon: 'face_6',
+                level: 1,
+            });
+        }
+
+        return options;
+    }, [studentProtagonists, readyProtagonist]);
     const sceneryOptions: ScanOption[] = studentScenarios;
     const missionOptions: ScanOption[] = studentMissions;
     const styleOptions: ScanOption[] = studentStyles;
@@ -807,7 +861,15 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
     };
 
     const handleProtagonistSelect = (opt: ScanOption) => {
-        setConfig(prev => ({ ...prev, protagonist: opt.label }));
+        const photoId =
+            opt.id === MY_PROTAGONIST_ID
+                ? protagonistPhotoId(readyProtagonist)
+                : undefined;
+        setConfig(prev => ({
+            ...prev,
+            protagonist: opt.label,
+            protagonistPhotoId: photoId,
+        }));
         speakWithState("Elige el escenario");
         setStep('SELECT_SCENERY');
     };
@@ -1028,7 +1090,7 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
         setBookPreferences(initialBookPreferences(currentStudent?.student_settings));
         newGenerationRequestedRef.current = true;
         setStep('SELECT_PROTAGONIST');
-        setConfig(prev => ({ ...prev, id: undefined, protagonist: '', scenery: '', mission: '', style: '', content: '', title: '', pages: undefined, imageUrl: undefined, dedication: undefined, dedicationPosition: undefined, storySize: undefined, audience: undefined, customStructure: undefined }));
+        setConfig(prev => ({ ...prev, id: undefined, protagonist: '', protagonistPhotoId: undefined, scenery: '', mission: '', style: '', content: '', title: '', pages: undefined, imageUrl: undefined, dedication: undefined, dedicationPosition: undefined, storySize: undefined, audience: undefined, customStructure: undefined }));
     };
 
     // Real generation through the Nest backend (SPEC-009).
@@ -1047,6 +1109,9 @@ const StudentAppInner: React.FC<StudentAppProps> = ({ onSwitchToTeacher }) => {
                 mission: config.mission,
                 style: config.style,
                 ...preferences,
+                ...(config.protagonistPhotoId
+                    ? { protagonistPhotoId: config.protagonistPhotoId }
+                    : {}),
                 profileId: currentStudent.id,
             };
             const startNewGeneration = newGenerationRequestedRef.current;

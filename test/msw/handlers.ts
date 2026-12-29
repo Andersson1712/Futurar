@@ -164,6 +164,40 @@ export const SAMPLE_PROFILE_OPTIONS = {
   ],
 };
 
+export const SAMPLE_TRAITS = {
+  hairColor: 'Negro',
+  hairStyle: 'Corto',
+  skinTone: 'Clara',
+  eyeColor: 'Marrón',
+  glasses: 'Anteojos redondos',
+  freckles: 'Pecas suaves',
+  assistiveDevices: ['wheelchair'] as Array<
+    'wheelchair' | 'walker' | 'eyeglasses' | 'hearingAid' | 'other'
+  >,
+  clothingHints: 'Remera azul',
+  distinguishingFeatures: 'Sonrisa',
+};
+
+export const SAMPLE_PROTAGONIST_PHOTO = {
+  id: 'photo-1',
+  photoId: 'photo-1',
+  profileId: 'student-1',
+  status: 'uploaded',
+  expiresAt: '2026-12-30T12:00:00.000Z',
+  mimeType: 'image/png',
+  sizeBytes: 4,
+  photoPreviewUrl: 'https://signed.example/protagonist-photo.png',
+  traits: SAMPLE_TRAITS,
+  sheetPath: null,
+};
+
+export const SAMPLE_PROTAGONIST_UPLOAD = {
+  photoId: 'photo-1',
+  expiresAt: '2026-12-30T12:00:00.000Z',
+  mimeType: 'image/png',
+  sizeBytes: 4,
+};
+
 export const SAMPLE_MODEL_CATALOG = {
   text: ['google/gemini-3.8-flash'],
   image: [
@@ -412,6 +446,33 @@ export const handlers = [
       })),
     );
   }),
+  http.get(`${API_BASE}/api/v1/protagonist-photos`, () =>
+    HttpResponse.json([]),
+  ),
+  http.post(`${API_BASE}/api/v1/protagonist-photos`, () =>
+    HttpResponse.json(SAMPLE_PROTAGONIST_UPLOAD, { status: 201 }),
+  ),
+  http.get(`${API_BASE}/api/v1/protagonist-photos/:id`, () =>
+    HttpResponse.json(SAMPLE_PROTAGONIST_PHOTO),
+  ),
+  http.put(`${API_BASE}/api/v1/protagonist-photos/:id/traits`, async ({ request }) => {
+    const body = (await request.json()) as Record<string, unknown>;
+
+    return HttpResponse.json({
+      ...SAMPLE_PROTAGONIST_PHOTO,
+      traits: body,
+    });
+  }),
+  http.post(`${API_BASE}/api/v1/protagonist-photos/:id/character-sheet`, () =>
+    HttpResponse.json({
+      sheetPath: 'users/teacher-1/profiles/student-1/character-sheet.png',
+      traits: SAMPLE_TRAITS,
+      source: 'photo-sheet',
+    }),
+  ),
+  http.delete(`${API_BASE}/api/v1/protagonist-photos/:id`, () =>
+    new HttpResponse(null, { status: 204 }),
+  ),
   http.get(`${API_BASE}/api/v1/ai/credentials`, () => HttpResponse.json([])),
   http.put(
     `${API_BASE}/api/v1/ai/credentials/:provider`,

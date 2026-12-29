@@ -22,6 +22,8 @@ export interface BookGenerationInput {
   audience?: Audience;
   dedication?: BookDedicationPayload;
   profileId?: string;
+  /** SPEC-040: opaque uuid of the profile protagonist photo/character sheet. */
+  protagonistPhotoId?: string;
 }
 
 export interface RequestBookGenerationOptions {
@@ -83,6 +85,9 @@ export function normalizeBookGenerationInput(
     };
   }
   if (input.profileId) body.profileId = input.profileId;
+  if (input.protagonistPhotoId && input.protagonistPhotoId.trim().length > 0) {
+    body.protagonistPhotoId = input.protagonistPhotoId;
+  }
 
   return body;
 }

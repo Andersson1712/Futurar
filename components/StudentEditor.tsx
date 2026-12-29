@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
     createActionItem,
     deleteActionItem,
@@ -20,6 +20,25 @@ import {
 } from '../services/backendContacts';
 import type { Student, StudentSettings } from '../types/database';
 import { ApiError } from '../services/backendApi';
+import {
+    ASSISTIVE_DEVICES,
+    EMPTY_PROTAGONIST_TRAITS,
+    PROTAGONIST_ASSISTIVE_DEVICES_MAX,
+    PROTAGONIST_TRAITS_MAX_LENGTH,
+    deleteProtagonistPhoto,
+    generateCharacterSheet,
+    getCurrentProfileProtagonistPhoto,
+    getProtagonistPhoto,
+    isFeatureDisabledError,
+    protagonistErrorMessage,
+    protagonistPhotoId,
+    updateProtagonistTraits,
+    uploadProtagonistPhoto,
+    type AssistiveDevice,
+    type ProtagonistPhotoPayload,
+    type ProtagonistTraitsDto,
+} from '../services/backendProtagonist';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 import { t } from '../utils/messages';
 import {
     READING_SPEEDS,
@@ -333,13 +352,669 @@ const ElementSection: React.FC<ElementSectionProps> = ({
     );
 };
 
+
+const ASSISTIVE_DEVICE_LABEL_KEYS = {
+    wheelchair: 'protagonist.deviceWheelchair',
+    walker: 'protagonist.deviceWalker',
+    eyeglasses: 'protagonist.deviceEyeglasses',
+    hearingAid: 'protagonist.deviceHearingAid',
+    other: 'protagonist.deviceOther',
+} as const;
+
+function formatProtagonistDateTime(value: string): string {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return value;
+    try {
+        return new Intl.DateTimeFormat('es-AR', {
+            dateStyle: 'long',
+            timeStyle: 'short',
+        }).format(date);
+    } catch {
+        return date.toLocaleString('es-AR');
+    }
+}
+
+function normalizeTraitsForCompare(traits: ProtagonistTraitsDto): string {
+    return JSON.stringify({
+        hairColor: traits.hairColor.trim(),
+        hairStyle: traits.hairStyle.trim(),
+        skinTone: traits.skinTone.trim(),
+        eyeColor: traits.eyeColor.trim(),
+        glasses: traits.glasses,
+        freckles: traits.freckles,
+        assistiveDevices: [...traits.assistiveDevices].sort(),
+        clothingHints: traits.clothingHints.trim(),
+        distinguishingFeatures: traits.distinguishingFeatures.trim(),
+    });
+}
+
+const ProtagonistPanel: React.FC<{ profileId: string }> = ({ profileId }) => {
+    const [photo, setPhoto] = useState<ProtagonistPhotoPayload | null>(null);
+    const [isLoading, setIsLoading] = useState(true);
+    const [featureDisabled, setFeatureDisabled] = useState(false);
+    const [consentAccepted, setConsentAccepted] = useState(false);
+    const [selectedFile, setSelectedFile] = useState<File | null>(null);
+    const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
+    const [isUploading, setIsUploading] = useState(false);
+    const [uploadProgress, setUploadProgress] = useState(0);
+    const [status, setStatus] = useState<string | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [traits, setTraits] = useState<ProtagonistTraitsDto>({
+        ...EMPTY_PROTAGONIST_TRAITS,
+        assistiveDevices: [],
+    });
+    const [isSavingTraits, setIsSavingTraits] = useState(false);
+    const [isGeneratingSheet, setIsGeneratingSheet] = useState(false);
+    const [isDeleting, setIsDeleting] = useState(false);
+    const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+    const dialogRef = useRef<HTMLDivElement>(null);
+    const cancelDeleteRef = useRef<HTMLButtonElement>(null);
+
+    const closeDeleteDialog = useCallback(() => {
+        if (isDeleting) return;
+        setDeleteDialogOpen(false);
+    }, [isDeleting]);
+
+    useDialogA11y(dialogRef, deleteDialogOpen, closeDeleteDialog, {
+        initialFocusRef: cancelDeleteRef,
+    });
+
+    useEffect(() => {
+        let cancelled = false;
+        setIsLoading(true);
+        setError(null);
+
+        void getCurrentProfileProtagonistPhoto(profileId)
+            .then((current) => {
+                if (cancelled) return;
+                setPhoto(current);
+            })
+            .catch((err) => {
+                if (cancelled) return;
+                setPhoto(null);
+                if (isFeatureDisabledError(err)) {
+                    setFeatureDisabled(true);
+                }
+            })
+            .finally(() => {
+                if (!cancelled) setIsLoading(false);
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [profileId]);
+
+    const photoTraitsKey = photo?.traits ? JSON.stringify(photo.traits) : '';
+    useEffect(() => {
+        if (!photo?.traits) return;
+        setTraits({
+            ...EMPTY_PROTAGONIST_TRAITS,
+            ...photo.traits,
+            assistiveDevices: [...(photo.traits.assistiveDevices ?? [])],
+        });
+    }, [photo?.id, photoTraitsKey]);
+
+    useEffect(() => {
+        if (
+            !selectedFile ||
+            typeof URL === 'undefined' ||
+            typeof URL.createObjectURL !== 'function'
+        ) {
+            setLocalPreviewUrl(null);
+            return;
+        }
+
+        const url = URL.createObjectURL(selectedFile);
+        setLocalPreviewUrl(url);
+        return () => {
+            if (typeof URL.revokeObjectURL === 'function') {
+                URL.revokeObjectURL(url);
+            }
+        };
+    }, [selectedFile]);
+
+    const handleFeatureError = (err: unknown) => {
+        if (isFeatureDisabledError(err)) {
+            setFeatureDisabled(true);
+            setError(null);
+            return;
+        }
+        setError(protagonistErrorMessage(err));
+    };
+
+    const handleUpload = async () => {
+        if (
+            featureDisabled ||
+            !consentAccepted ||
+            !selectedFile ||
+            isUploading
+        ) {
+            return;
+        }
+
+        setIsUploading(true);
+        setError(null);
+        setStatus(t('protagonist.uploading'));
+        setUploadProgress(15);
+
+        try {
+            const uploaded = await uploadProtagonistPhoto({
+                profileId,
+                photo: selectedFile,
+                consentAccepted: true,
+            });
+            setUploadProgress(75);
+
+            let detail: ProtagonistPhotoPayload = {
+                id: uploaded.photoId,
+                photoId: uploaded.photoId,
+                profileId,
+                status: 'uploaded',
+                expiresAt: uploaded.expiresAt,
+                mimeType: uploaded.mimeType,
+                sizeBytes: uploaded.sizeBytes,
+            };
+
+            try {
+                detail = await getProtagonistPhoto(uploaded.photoId);
+            } catch {
+                // Upload succeeded; keep the metadata returned by the upload.
+            }
+
+            setPhoto(detail);
+            setSelectedFile(null);
+            setConsentAccepted(false);
+            setUploadProgress(100);
+            setStatus(t('protagonist.uploadSuccess'));
+        } catch (err) {
+            handleFeatureError(err);
+            setStatus(null);
+        } finally {
+            setIsUploading(false);
+        }
+    };
+
+    const handleToggleDevice = (device: AssistiveDevice) => {
+        setTraits((prev) => {
+            if (prev.assistiveDevices.includes(device)) {
+                return {
+                    ...prev,
+                    assistiveDevices: prev.assistiveDevices.filter(
+                        (item) => item !== device,
+                    ),
+                };
+            }
+            if (prev.assistiveDevices.length >= PROTAGONIST_ASSISTIVE_DEVICES_MAX) {
+                return prev;
+            }
+            return {
+                ...prev,
+                assistiveDevices: [...prev.assistiveDevices, device],
+            };
+        });
+    };
+
+    const handleSaveTraits = async () => {
+        const id = protagonistPhotoId(photo);
+        if (!id || isSavingTraits || featureDisabled) return;
+
+        setIsSavingTraits(true);
+        setError(null);
+        try {
+            const updated = await updateProtagonistTraits(id, traits);
+            setPhoto(updated);
+            setStatus(t('protagonist.traitsSaved'));
+        } catch (err) {
+            handleFeatureError(err);
+        } finally {
+            setIsSavingTraits(false);
+        }
+    };
+
+    const handleGenerateSheet = async () => {
+        const id = protagonistPhotoId(photo);
+        if (!id || isGeneratingSheet || featureDisabled) return;
+
+        setIsGeneratingSheet(true);
+        setError(null);
+        try {
+            const currentTraits = photo?.traits;
+            const needsSave =
+                !currentTraits ||
+                normalizeTraitsForCompare(currentTraits) !==
+                    normalizeTraitsForCompare(traits);
+            if (needsSave) {
+                setIsSavingTraits(true);
+                try {
+                    const updated = await updateProtagonistTraits(id, traits);
+                    setPhoto(updated);
+                } finally {
+                    setIsSavingTraits(false);
+                }
+            }
+
+            const sheet = await generateCharacterSheet(id);
+            setPhoto((prev) =>
+                prev
+                    ? {
+                          ...prev,
+                          status: 'ready',
+                          sheetPath: sheet.sheetPath,
+                          traits: sheet.traits,
+                          photoPreviewUrl: null,
+                          previewUrl: null,
+                      }
+                    : prev,
+            );
+            setTraits({
+                ...EMPTY_PROTAGONIST_TRAITS,
+                ...sheet.traits,
+                assistiveDevices: [...(sheet.traits.assistiveDevices ?? [])],
+            });
+            setStatus(t('protagonist.sheetReady'));
+        } catch (err) {
+            handleFeatureError(err);
+        } finally {
+            setIsGeneratingSheet(false);
+        }
+    };
+
+    const handleConfirmDelete = async () => {
+        const id = protagonistPhotoId(photo);
+        if (!id || isDeleting) return;
+
+        setIsDeleting(true);
+        setError(null);
+        try {
+            await deleteProtagonistPhoto(id);
+            setPhoto(null);
+            setDeleteDialogOpen(false);
+            setSelectedFile(null);
+            setTraits({ ...EMPTY_PROTAGONIST_TRAITS, assistiveDevices: [] });
+            setStatus(t('protagonist.deleted'));
+        } catch (err) {
+            handleFeatureError(err);
+        } finally {
+            setIsDeleting(false);
+        }
+    };
+
+    const previewUrl =
+        localPreviewUrl ??
+        photo?.photoPreviewUrl ??
+        photo?.previewUrl ??
+        null;
+    const controlsDisabled = featureDisabled;
+
+    return (
+        <div className="animate-fade-in flex-1 overflow-y-auto">
+            <div className="p-4 bg-background-dark rounded-xl border border-border-accent mb-6">
+                <h2 className="font-bold text-lg flex items-center gap-2 mb-2">
+                    <span className="material-symbols-outlined text-primary" aria-hidden="true">
+                        face_retouching_natural
+                    </span>
+                    {t('protagonist.title')}
+                </h2>
+                <p className="text-sm text-gray-400">{t('protagonist.description')}</p>
+
+                {featureDisabled && (
+                    <p
+                        role="status"
+                        aria-live="polite"
+                        className="mt-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200"
+                    >
+                        {t('protagonist.featureDisabled')}
+                    </p>
+                )}
+
+                {isLoading ? (
+                    <p role="status" aria-live="polite" className="mt-4 text-sm text-gray-300">
+                        {t('protagonist.loading')}
+                    </p>
+                ) : (
+                    <>
+                        {error && (
+                            <p
+                                role="alert"
+                                className="mt-4 rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200"
+                            >
+                                {error}
+                            </p>
+                        )}
+                        {status && (
+                            <p
+                                role="status"
+                                aria-live="polite"
+                                className="mt-4 text-sm font-bold text-primary"
+                            >
+                                {status}
+                            </p>
+                        )}
+
+                        <div className="mt-5 space-y-4">
+                            <label
+                                htmlFor="protagonist-consent"
+                                className="flex min-h-11 items-start gap-3 rounded-xl border border-border-accent bg-surface-dark p-3 cursor-pointer"
+                            >
+                                <input
+                                    id="protagonist-consent"
+                                    type="checkbox"
+                                    checked={consentAccepted}
+                                    onChange={(event) =>
+                                        setConsentAccepted(event.target.checked)
+                                    }
+                                    disabled={controlsDisabled || isUploading}
+                                    aria-label={t('protagonist.consentLabel')}
+                                    className="mt-0.5 size-6 flex-none accent-[#137fec]"
+                                />
+                                <span className="text-sm text-gray-200">
+                                    {t('protagonist.consentLabel')}
+                                </span>
+                            </label>
+                            {!consentAccepted && !featureDisabled && (
+                                <p className="text-xs text-amber-300">
+                                    {t('protagonist.consentRequired')}
+                                </p>
+                            )}
+
+                            <div>
+                                <label
+                                    htmlFor="protagonist-photo-input"
+                                    className="mb-2 block text-sm font-medium text-gray-300"
+                                >
+                                    {t('protagonist.fileLabel')}
+                                </label>
+                                <input
+                                    id="protagonist-photo-input"
+                                    type="file"
+                                    accept="image/jpeg,image/png"
+                                    disabled={controlsDisabled || isUploading}
+                                    aria-label={t('protagonist.fileLabel')}
+                                    onChange={(event) =>
+                                        setSelectedFile(event.target.files?.[0] ?? null)
+                                    }
+                                    className="min-h-11 w-full rounded-xl border border-border-accent bg-surface-dark px-3 py-2 text-white file:mr-3 file:min-h-11 file:rounded-lg file:border-0 file:bg-primary file:px-4 file:text-white focus:border-primary focus:outline-none"
+                                />
+                                <p className="mt-2 text-xs text-gray-400">
+                                    {t('protagonist.fileHint')}
+                                </p>
+                                {selectedFile && (
+                                    <p className="mt-1 text-sm text-gray-200" aria-live="polite">
+                                        {t('protagonist.fileSelected', {
+                                            name: selectedFile.name,
+                                        })}
+                                    </p>
+                                )}
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={() => void handleUpload()}
+                                disabled={
+                                    controlsDisabled ||
+                                    isUploading ||
+                                    !consentAccepted ||
+                                    !selectedFile
+                                }
+                                aria-label={t('protagonist.upload')}
+                                className="min-h-11 min-w-11 w-full rounded-xl bg-primary px-6 py-3 font-bold text-white transition-colors hover:bg-primary/80 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                {isUploading
+                                    ? t('protagonist.uploading')
+                                    : t('protagonist.upload')}
+                            </button>
+
+                            {isUploading && (
+                                <div
+                                    role="progressbar"
+                                    aria-label={t('protagonist.uploadProgress')}
+                                    aria-valuemin={0}
+                                    aria-valuemax={100}
+                                    aria-valuenow={uploadProgress}
+                                    className="h-3 w-full overflow-hidden rounded-full bg-slate-800"
+                                >
+                                    <div
+                                        className="h-full rounded-full bg-primary transition-all"
+                                        style={{ width: `${uploadProgress}%` }}
+                                    />
+                                </div>
+                            )}
+
+                            {previewUrl && (
+                                <div className="overflow-hidden rounded-xl border border-border-accent bg-black/30 p-2">
+                                    <img
+                                        src={previewUrl}
+                                        alt={t('protagonist.previewAlt')}
+                                        className="mx-auto max-h-64 rounded-lg object-contain"
+                                    />
+                                </div>
+                            )}
+
+                            {photo?.expiresAt && (
+                                <p
+                                    role="status"
+                                    className="rounded-xl border border-blue-500/30 bg-blue-500/10 p-3 text-sm text-blue-200"
+                                >
+                                    {t('protagonist.retentionNotice', {
+                                        dateTime: formatProtagonistDateTime(
+                                            photo.expiresAt,
+                                        ),
+                                    })}
+                                </p>
+                            )}
+                        </div>
+
+                        {photo && (
+                            <div className="mt-6 border-t border-border-accent pt-5">
+                                <h3 className="mb-4 text-base font-bold">
+                                    {t('protagonist.traitsTitle')}
+                                </h3>
+                                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                                    {(
+                                        [
+                                            ['hairColor', 'protagonist.hairColor'],
+                                            ['hairStyle', 'protagonist.hairStyle'],
+                                            ['skinTone', 'protagonist.skinTone'],
+                                            ['eyeColor', 'protagonist.eyeColor'],
+                                            ['glasses', 'protagonist.glasses'],
+                                            ['freckles', 'protagonist.freckles'],
+                                        ] as const
+                                    ).map(([field, key]) => (
+                                        <div key={field}>
+                                            <label
+                                                htmlFor={`protagonist-${field}`}
+                                                className="mb-1 block text-sm font-medium text-gray-300"
+                                            >
+                                                {t(key)}
+                                            </label>
+                                            <input
+                                                id={`protagonist-${field}`}
+                                                type="text"
+                                                value={traits[field]}
+                                                maxLength={PROTAGONIST_TRAITS_MAX_LENGTH}
+                                                disabled={controlsDisabled || isSavingTraits}
+                                                aria-label={t(key)}
+                                                onChange={(event) =>
+                                                    setTraits((prev) => ({
+                                                        ...prev,
+                                                        [field]: event.target.value,
+                                                    }))
+                                                }
+                                                className="min-h-11 w-full rounded-xl border border-border-accent bg-surface-dark px-3 py-2 text-white focus:border-primary focus:outline-none"
+                                            />
+                                        </div>
+                                    ))}
+                                </div>
+
+                                <fieldset className="mt-4">
+                                    <legend className="mb-2 text-sm font-medium text-gray-300">
+                                        {t('protagonist.assistiveDevices')}
+                                    </legend>
+                                    <div className="flex flex-wrap gap-3">
+                                        {ASSISTIVE_DEVICES.map((device) => (
+                                            <label
+                                                key={device}
+                                                className="flex min-h-11 items-center gap-2 rounded-lg border border-border-accent px-3 cursor-pointer"
+                                            >
+                                                <input
+                                                    type="checkbox"
+                                                    checked={traits.assistiveDevices.includes(
+                                                        device,
+                                                    )}
+                                                    disabled={controlsDisabled || isSavingTraits}
+                                                    aria-label={t(
+                                                        ASSISTIVE_DEVICE_LABEL_KEYS[device],
+                                                    )}
+                                                    onChange={() => handleToggleDevice(device)}
+                                                    className="size-5 accent-[#137fec]"
+                                                />
+                                                <span className="text-sm">
+                                                    {t(ASSISTIVE_DEVICE_LABEL_KEYS[device])}
+                                                </span>
+                                            </label>
+                                        ))}
+                                    </div>
+                                </fieldset>
+
+                                {(
+                                    [
+                                        ['clothingHints', 'protagonist.clothingHints'],
+                                        [
+                                            'distinguishingFeatures',
+                                            'protagonist.distinguishingFeatures',
+                                        ],
+                                    ] as const
+                                ).map(([field, key]) => (
+                                    <div key={field} className="mt-4">
+                                        <label
+                                            htmlFor={`protagonist-${field}`}
+                                            className="mb-1 block text-sm font-medium text-gray-300"
+                                        >
+                                            {t(key)}
+                                        </label>
+                                        <textarea
+                                            id={`protagonist-${field}`}
+                                            value={traits[field]}
+                                            maxLength={PROTAGONIST_TRAITS_MAX_LENGTH}
+                                            rows={2}
+                                            disabled={controlsDisabled || isSavingTraits}
+                                            aria-label={t(key)}
+                                            onChange={(event) =>
+                                                setTraits((prev) => ({
+                                                    ...prev,
+                                                    [field]: event.target.value,
+                                                }))
+                                            }
+                                            className="min-h-11 w-full rounded-xl border border-border-accent bg-surface-dark px-3 py-2 text-white focus:border-primary focus:outline-none"
+                                        />
+                                    </div>
+                                ))}
+                                <p className="mt-2 text-xs text-gray-400">
+                                    {t('protagonist.maxLengthHint')}
+                                </p>
+
+                                <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+                                    <button
+                                        type="button"
+                                        onClick={() => void handleSaveTraits()}
+                                        disabled={
+                                            controlsDisabled ||
+                                            isSavingTraits ||
+                                            isGeneratingSheet
+                                        }
+                                        aria-label={t('protagonist.saveTraits')}
+                                        className="min-h-11 min-w-11 flex-1 rounded-xl bg-white/10 px-4 py-3 font-bold transition-colors hover:bg-white/20 disabled:opacity-50"
+                                    >
+                                        {t('protagonist.saveTraits')}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => void handleGenerateSheet()}
+                                        disabled={
+                                            controlsDisabled ||
+                                            isSavingTraits ||
+                                            isGeneratingSheet
+                                        }
+                                        aria-label={t('protagonist.generateSheet')}
+                                        className="min-h-11 min-w-11 flex-1 rounded-xl bg-primary px-4 py-3 font-bold text-white transition-colors hover:bg-primary/80 disabled:opacity-50"
+                                    >
+                                        {isGeneratingSheet
+                                            ? t('protagonist.generatingSheet')
+                                            : t('protagonist.generateSheet')}
+                                    </button>
+                                </div>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setDeleteDialogOpen(true)}
+                                    disabled={controlsDisabled || isDeleting}
+                                    aria-label={t('protagonist.delete')}
+                                    className="mt-3 min-h-11 min-w-11 w-full rounded-xl bg-red-500/20 px-4 py-3 font-bold text-red-300 transition-colors hover:bg-red-500/30 disabled:opacity-50"
+                                >
+                                    {t('protagonist.delete')}
+                                </button>
+                            </div>
+                        )}
+                    </>
+                )}
+            </div>
+
+            {deleteDialogOpen && (
+                <div className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+                    <div
+                        ref={dialogRef}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="protagonist-delete-title"
+                        className="modal-surface modal-surface--scroll w-full max-w-lg rounded-3xl border border-slate-700 bg-slate-900 p-6 shadow-2xl md:p-8"
+                    >
+                        <h2
+                            id="protagonist-delete-title"
+                            className="mb-3 text-2xl font-bold text-white"
+                        >
+                            {t('protagonist.deleteTitle')}
+                        </h2>
+                        <p className="mb-6 text-base text-slate-300">
+                            {t('protagonist.deleteQuestion')}
+                        </p>
+                        <div className="flex flex-col gap-3">
+                            <button
+                                ref={cancelDeleteRef}
+                                type="button"
+                                onClick={closeDeleteDialog}
+                                disabled={isDeleting}
+                                aria-label={t('protagonist.cancel')}
+                                className="min-h-12 w-full rounded-2xl bg-white/10 px-4 py-3 font-bold text-white transition-colors hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50"
+                            >
+                                {t('protagonist.cancel')}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => void handleConfirmDelete()}
+                                disabled={isDeleting}
+                                aria-label={t('protagonist.deleteConfirm')}
+                                className="min-h-12 w-full rounded-2xl bg-red-500 px-4 py-3 font-bold text-white transition-colors hover:bg-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50"
+                            >
+                                {isDeleting
+                                    ? t('protagonist.deleting')
+                                    : t('protagonist.deleteConfirm')}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+};
+
 const StudentEditor: React.FC<StudentEditorProps> = ({
     student,
     onSave,
     onCancel,
     iconOptions
 }) => {
-    const [activeTab, setActiveTab] = useState<'profile' | 'config' | 'elements' | 'contacts'>('profile');
+    const [activeTab, setActiveTab] = useState<'profile' | 'config' | 'elements' | 'contacts' | 'protagonist'>('profile');
     const [isLoadingElements, setIsLoadingElements] = useState(false);
 
     const initialModules =
@@ -666,6 +1341,20 @@ const StudentEditor: React.FC<StudentEditorProps> = ({
                         >
                             <span className="material-symbols-outlined text-sm">contacts</span>
                             {t('editor.contacts')}
+                        </button>
+                    )}
+                    {student && (
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('protagonist')}
+                            aria-label={t('protagonist.tab')}
+                            className={`min-h-11 px-4 py-3 font-bold border-b-2 transition-colors whitespace-nowrap flex items-center gap-2 ${activeTab === 'protagonist'
+                                ? 'border-primary text-primary'
+                                : 'border-transparent text-gray-400 hover:text-white'
+                                }`}
+                        >
+                            <span className="material-symbols-outlined text-sm" aria-hidden="true">photo_camera</span>
+                            {t('protagonist.tab')}
                         </button>
                     )}
                 </div>
@@ -1308,6 +1997,10 @@ const StudentEditor: React.FC<StudentEditorProps> = ({
                                 </ul>
                             )}
                         </div>
+                    )}
+
+                    {activeTab === 'protagonist' && student && (
+                        <ProtagonistPanel profileId={student.id} />
                     )}
 
                     {/* Footer Actions */}
