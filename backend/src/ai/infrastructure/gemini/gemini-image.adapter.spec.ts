@@ -1,5 +1,11 @@
 import { ConfigService } from '@nestjs/config';
-import { Modality, type GoogleGenAI } from '@google/genai';
+import {
+  Modality,
+  createPartFromBase64,
+  createPartFromText,
+  createUserContent,
+  type GoogleGenAI,
+} from '@google/genai';
 import { GeminiImageAdapter } from './gemini-image.adapter';
 import { AiProviderError } from '../../ai.errors';
 import { GeminiClientProvider } from './gemini-client.provider';
@@ -81,6 +87,62 @@ describe('GeminiImageAdapter', () => {
         imageConfig: { aspectRatio: '3:4', imageSize: '2K' },
       },
     });
+  });
+
+  it('sends the reference image and reports referenceApplied (SPEC-040)', async () => {
+    const generateContent = jest.fn().mockResolvedValue({
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                inlineData: {
+                  data: Buffer.from('img').toString('base64'),
+                  mimeType: 'image/png',
+                },
+              },
+            ],
+          },
+        },
+      ],
+    });
+    const adapter = buildAdapter(generateContent);
+    const data = Buffer.from('character-sheet');
+
+    const result = await adapter.generate({
+      prompt: 'A stylized child',
+      referenceImages: [{ data, mimeType: 'image/png' }],
+    });
+
+    expect(generateContent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        contents: createUserContent([
+          createPartFromText('A stylized child'),
+          createPartFromBase64(data.toString('base64'), 'image/png'),
+        ]),
+      }),
+    );
+    expect(result.referenceApplied).toBe(true);
+    expect(adapter.supportsReferenceImages).toBe(true);
+  });
+
+  it('reports referenceApplied false when no reference is sent', async () => {
+    const generateContent = jest.fn().mockResolvedValue({
+      candidates: [
+        {
+          content: {
+            parts: [
+              { inlineData: { data: Buffer.from('img').toString('base64'), mimeType: 'image/png' } },
+            ],
+          },
+        },
+      ],
+    });
+    const adapter = buildAdapter(generateContent);
+
+    const result = await adapter.generate({ prompt: 'A castle' });
+
+    expect(result.referenceApplied).toBe(false);
   });
 
   it('throws CONTENT_BLOCKED when no image part is returned', async () => {
