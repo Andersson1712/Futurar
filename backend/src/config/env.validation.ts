@@ -12,6 +12,15 @@ import {
 } from 'class-validator';
 import { parseMasterKey } from '../ai/secrets/crypto.service';
 import { CREDENTIAL_PROVIDERS } from '../ai/secrets/credential.repository';
+import {
+  DEFAULT_CHARACTER_SHEET_BUCKET,
+  DEFAULT_PROTAGONIST_PHOTO_BUCKET,
+  DEFAULT_PROTAGONIST_PHOTO_MAX_BYTES,
+  DEFAULT_PROTAGONIST_PHOTO_RETENTION_HOURS,
+  DEFAULT_PROTAGONIST_PHOTO_SWEEP_INTERVAL_SECONDS,
+  PROTAGONIST_PHOTO_MAX_RETENTION_HOURS,
+  PROTAGONIST_PHOTO_MIN_RETENTION_HOURS,
+} from '../protagonist-photos/protagonist-photo.constants';
 
 export const AI_PROVIDERS = CREDENTIAL_PROVIDERS;
 export type AiProvider = (typeof AI_PROVIDERS)[number];
@@ -136,6 +145,40 @@ export class EnvironmentVariables {
   BOOK_IMAGE_SIGNED_URL_TTL_SECONDS?: number;
 
   @IsOptional()
+  @Transform(toBoolean)
+  @IsBoolean()
+  PERSONALIZED_PROTAGONIST_ENABLED?: boolean;
+
+  @IsOptional()
+  @Transform(toNumber)
+  @IsInt()
+  @Min(1)
+  PROTAGONIST_PHOTO_MAX_BYTES?: number;
+
+  @IsOptional()
+  @Transform(toNumber)
+  @IsInt()
+  @Min(PROTAGONIST_PHOTO_MIN_RETENTION_HOURS)
+  @Max(PROTAGONIST_PHOTO_MAX_RETENTION_HOURS)
+  PROTAGONIST_PHOTO_RETENTION_HOURS?: number;
+
+  @IsOptional()
+  @Transform(toNumber)
+  @IsInt()
+  @Min(1)
+  PROTAGONIST_PHOTO_SWEEP_INTERVAL_SECONDS?: number;
+
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  PROTAGONIST_PHOTO_BUCKET?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  CHARACTER_SHEET_BUCKET?: string;
+
+  @IsOptional()
   @IsIn([...AI_PROVIDERS])
   AI_PROVIDER?: AiProvider;
 
@@ -251,6 +294,24 @@ export function validateEnv(
   if (validated.QUEUE_DRIVER === 'bullmq' && !validated.REDIS_URL?.trim()) {
     throw new Error('QUEUE_DRIVER=bullmq requires: REDIS_URL');
   }
+
+  if (
+    validated.PERSONALIZED_PROTAGONIST_ENABLED === true &&
+    (!validated.SUPABASE_URL?.trim() || !validated.SUPABASE_SERVICE_KEY?.trim())
+  ) {
+    throw new Error(
+      'PERSONALIZED_PROTAGONIST_ENABLED=true requires: SUPABASE_URL, SUPABASE_SERVICE_KEY',
+    );
+  }
+
+  validated.PROTAGONIST_PHOTO_MAX_BYTES ??=
+    DEFAULT_PROTAGONIST_PHOTO_MAX_BYTES;
+  validated.PROTAGONIST_PHOTO_RETENTION_HOURS ??=
+    DEFAULT_PROTAGONIST_PHOTO_RETENTION_HOURS;
+  validated.PROTAGONIST_PHOTO_SWEEP_INTERVAL_SECONDS ??=
+    DEFAULT_PROTAGONIST_PHOTO_SWEEP_INTERVAL_SECONDS;
+  validated.PROTAGONIST_PHOTO_BUCKET ??= DEFAULT_PROTAGONIST_PHOTO_BUCKET;
+  validated.CHARACTER_SHEET_BUCKET ??= DEFAULT_CHARACTER_SHEET_BUCKET;
 
   if (
     validated.BOOK_IMAGES_ENABLED === true &&

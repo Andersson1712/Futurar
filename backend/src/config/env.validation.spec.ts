@@ -156,4 +156,49 @@ describe('validateEnv', () => {
     });
     expect(result.AI_CREDENTIALS_ENABLED).toBe(true);
   });
+
+  it('applies personalized protagonist defaults (SPEC-040)', () => {
+    const result = validateEnv({});
+
+    expect(result.PROTAGONIST_PHOTO_MAX_BYTES).toBe(5 * 1024 * 1024);
+    expect(result.PROTAGONIST_PHOTO_RETENTION_HOURS).toBe(24);
+    expect(result.PROTAGONIST_PHOTO_SWEEP_INTERVAL_SECONDS).toBe(600);
+    expect(result.PROTAGONIST_PHOTO_BUCKET).toBe('protagonist-photos');
+    expect(result.CHARACTER_SHEET_BUCKET).toBe('character-sheets');
+  });
+
+  it('rejects an invalid protagonist retention window (SPEC-040)', () => {
+    expect(() => validateEnv({ PROTAGONIST_PHOTO_RETENTION_HOURS: '0' })).toThrow(
+      /Invalid environment configuration/,
+    );
+    expect(() =>
+      validateEnv({ PROTAGONIST_PHOTO_RETENTION_HOURS: '169' }),
+    ).toThrow(/Invalid environment configuration/);
+    expect(
+      validateEnv({ PROTAGONIST_PHOTO_RETENTION_HOURS: '12' })
+        .PROTAGONIST_PHOTO_RETENTION_HOURS,
+    ).toBe(12);
+  });
+
+  it('rejects invalid protagonist photo limits (SPEC-040)', () => {
+    expect(() => validateEnv({ PROTAGONIST_PHOTO_MAX_BYTES: '0' })).toThrow(
+      /Invalid environment configuration/,
+    );
+    expect(() =>
+      validateEnv({ PROTAGONIST_PHOTO_SWEEP_INTERVAL_SECONDS: '0' }),
+    ).toThrow(/Invalid environment configuration/);
+  });
+
+  it('requires Supabase when personalized protagonist is enabled', () => {
+    expect(() =>
+      validateEnv({ PERSONALIZED_PROTAGONIST_ENABLED: 'true' }),
+    ).toThrow(/SUPABASE_URL, SUPABASE_SERVICE_KEY/);
+
+    const result = validateEnv({
+      PERSONALIZED_PROTAGONIST_ENABLED: 'true',
+      SUPABASE_URL: 'https://example.supabase.co',
+      SUPABASE_SERVICE_KEY: 'service-key',
+    });
+    expect(result.PERSONALIZED_PROTAGONIST_ENABLED).toBe(true);
+  });
 });
