@@ -1,5 +1,6 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { ActionsModule } from '../actions/actions.module';
+import { ProtagonistPhotosModule } from '../protagonist-photos/protagonist-photos.module';
 import { SupabaseModule } from '../supabase/supabase.module';
 import { SupabaseService } from '../supabase/supabase.service';
 import { CONTACT_REPOSITORY } from './contacts.repository';
@@ -17,7 +18,7 @@ import { SupabaseContactRepository } from './supabase-contacts.repository';
 import { SupabaseProfileRepository } from './supabase-profile.repository';
 
 @Module({
-  imports: [SupabaseModule, ActionsModule],
+  imports: [SupabaseModule, ActionsModule, forwardRef(() => ProtagonistPhotosModule)],
   controllers: [ProfilesController, ContactsController],
   providers: [
     InMemoryProfileRepository,

@@ -1,5 +1,9 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { AiErrorException } from '../common/errors/ai-error.exception';
+import {
+  PROTAGONIST_PHOTO_CASCADE,
+  type ProtagonistPhotoCascade,
+} from '../protagonist-photos/protagonist-photo-cascade';
 import { ACTION_REPOSITORY } from '../actions/action.repository';
 import type {
   ActionRepository,
@@ -39,6 +43,9 @@ export class ProfilesService implements ProfileSettingsProvider {
     @Inject(ACTION_REPOSITORY)
     private readonly actions: ActionRepository,
     private readonly actionsService: ActionsService,
+    @Optional()
+    @Inject(PROTAGONIST_PHOTO_CASCADE)
+    private readonly photoCascade?: ProtagonistPhotoCascade,
   ) {}
 
   list(teacherId: string, activeOnly = true): Promise<Profile[]> {
@@ -87,6 +94,8 @@ export class ProfilesService implements ProfileSettingsProvider {
     const deactivated = await this.repository.deactivate(profileId, teacherId);
 
     if (!deactivated) throw profileNotFound();
+
+    await this.photoCascade?.deleteByProfile(teacherId, profileId);
   }
 
   async getSettings(
