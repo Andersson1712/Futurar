@@ -72,6 +72,60 @@ describe('BookOutputValidator', () => {
     }
   });
 
+  it('requires a non-empty characterBible up to 500 chars for book/v3 (SPEC-040)', () => {
+    const valid = buildPayload({ characterBible: 'Niño de pelo marrón con remera azul.' });
+
+    const book = validator.validate(valid, context({ characterBibleRequired: true, promptVersion: 'book/v3' }));
+    expect(book.characterBible).toBe('Niño de pelo marrón con remera azul.');
+
+    for (const payload of [
+      buildPayload(),
+      buildPayload({ characterBible: '   ' }),
+      buildPayload({ characterBible: 'x'.repeat(501) }),
+    ]) {
+      expect(
+        codeOf(() =>
+          validator.validate(payload, context({ characterBibleRequired: true, promptVersion: 'book/v3' })),
+        ),
+      ).toBe('INVALID_OUTPUT');
+    }
+
+    expect(
+      validator.validate(buildPayload({ characterBible: 'x'.repeat(500) }), context({ characterBibleRequired: true }))
+        .characterBible,
+    ).toHaveLength(500);
+  });
+
+  it('keeps the style rule and page count intact for book/v3 payloads', () => {
+    const valid = buildPayload({ characterBible: 'Biblia del personaje' });
+    const withoutStyle = {
+      ...valid,
+      pages: valid.pages.map((page) => ({
+        ...page,
+        imagePrompt: 'A child in a forest without the selected style',
+      })),
+    };
+    const ctx = context({
+      characterBibleRequired: true,
+      promptVersion: 'book/v3',
+      imagesEnabled: true,
+    });
+
+    expect(codeOf(() => validator.validate(withoutStyle, ctx))).toBe('INVALID_OUTPUT');
+    expect(
+      validator.validate(
+        {
+          ...valid,
+          pages: valid.pages.map((page, index) => ({
+            ...page,
+            imagePrompt: `Acuarela stylized children's-book illustration, page ${index + 1}`,
+          })),
+        },
+        ctx,
+      ).totalPages,
+    ).toBe(5);
+  });
+
   it('keeps an optional non-empty dedication', () => {
     const book = validator.validate(
       buildPayload({ dedication: 'Para mi abuela' }),

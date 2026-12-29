@@ -2,7 +2,10 @@ import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AiErrorException } from '../common/errors/ai-error.exception';
 import type { StoredBook, StoredBookSummary } from './book.repository';
-import { BOOK_REPOSITORY } from './book.repository';
+import {
+  BOOK_REPOSITORY,
+  bookProtagonistName,
+} from './book.repository';
 import type { BookDedication, BookRepository } from './book.repository';
 import { BOOK_STORAGE } from './book-storage.port';
 import type { BookStorage } from './book-storage.port';
@@ -114,7 +117,7 @@ export class BooksService {
       dedicationTo: book.dedication?.to,
       dedicationReason: book.dedication?.reason,
       dedicationPosition: book.dedication?.position,
-      protagonist: book.version.config?.protagonist ?? '',
+      protagonist: bookProtagonistName(book.version.config),
       scenery: book.version.config?.scenery ?? '',
       mission: book.version.config?.mission ?? '',
       style: book.version.config?.style ?? '',

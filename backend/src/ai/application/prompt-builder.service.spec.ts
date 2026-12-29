@@ -1,4 +1,5 @@
 import { BOOK_PROMPT_VERSION } from '../prompts/book/v2';
+import { BOOK_PROMPT_VERSION as BOOK_V3_PROMPT_VERSION } from '../prompts/book/v3';
 import type { BookGenerationCommand } from './book-generation.use-case';
 import { PromptBuilderService } from './prompt-builder.service';
 
@@ -104,6 +105,57 @@ describe('PromptBuilderService', () => {
 
     expect(result.systemInstruction).toContain('JSON válido');
     expect(result.prompt).toContain('Formato de respuesta (JSON');
+  });
+
+  it('uses book/v3 only when a photo protagonist is requested and injects traits (SPEC-040)', () => {
+    const traits = {
+      hairColor: 'marrón',
+      hairStyle: 'corto',
+      assistiveDevices: ['wheelchair'],
+      distinguishingFeatures: 'cicatriz en la ceja',
+    };
+    const result = builder.build(
+      { ...BASE_COMMAND, protagonistPhotoId: '223e4567-e89b-42d3-a456-426614174000' },
+      { imagesEnabled: true, protagonistTraits: traits },
+    );
+
+    expect(result.version).toBe(BOOK_V3_PROMPT_VERSION);
+    expect(result.version).toBe('book/v3');
+    expect(result.prompt).toContain('marrón');
+    expect(result.prompt).toContain('corto');
+    expect(result.prompt).toContain('wheelchair');
+    expect(result.prompt).toContain('cicatriz en la ceja');
+    expect(result.prompt).toContain('characterBible');
+    expect(result.prompt).toContain('500');
+    expect(result.prompt).toContain('MUST');
+    expect(result.prompt).toMatch(/nunca fotorrealista|never photorealistic/i);
+    expect(result.prompt).toContain('estilo visual elegido');
+    expect(result.systemInstruction).toMatch(/nunca fotorrealista|never photorealistic/i);
+    expect(result.prompt).toContain('Exactamente 5 páginas');
+
+    const schema = result.responseJsonSchema as {
+      properties?: Record<string, { maxLength?: number; minLength?: number }>;
+      required?: string[];
+    };
+    expect(schema.properties?.characterBible).toMatchObject({
+      type: 'string',
+      maxLength: 500,
+      minLength: 1,
+    });
+    expect(schema.required).toContain('characterBible');
+  });
+
+  it('selects book/v3 from protagonistPhotoId alone and keeps v2 otherwise', () => {
+    const withPhoto = builder.build({
+      ...BASE_COMMAND,
+      protagonistPhotoId: '223e4567-e89b-42d3-a456-426614174000',
+    });
+    const textOnly = builder.build(BASE_COMMAND);
+
+    expect(withPhoto.version).toBe('book/v3');
+    expect(withPhoto.prompt).toContain('characterBible');
+    expect(textOnly.version).toBe('book/v2');
+    expect(textOnly.prompt).not.toContain('characterBible');
   });
 
   it('uses the book/v2 craft guidance and mandatory consistent image prompts', () => {

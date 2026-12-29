@@ -4,14 +4,17 @@ import { PinoLogger } from 'nestjs-pino';
 import type { GeneratedBookDto } from '../dto/generated-book.dto';
 import type { TextGenerationUsage } from '../domain/ports/text-generator.port';
 import type { ImageGeneratorPort } from '../domain/ports/image-generator.port';
+import type { ReferenceImage } from '../domain/ports/reference-image';
 import { IMAGE_GENERATOR } from '../tokens';
 import { BOOK_REPOSITORY } from '../../books/book.repository';
 import type {
   BookDedication,
+  BookProtagonistStoryMetadata,
   BookRepository,
   BookStoryConfig,
   StoredPage,
 } from '../../books/book.repository';
+import { bookProtagonistName } from '../../books/book.repository';
 import { BOOK_STORAGE } from '../../books/book-storage.port';
 import type { BookStorage } from '../../books/book-storage.port';
 
@@ -29,6 +32,9 @@ export interface PersistBookInput {
   promptVersion: string;
   usage?: TextGenerationUsage;
   generationJobId: string;
+  // SPEC-040: server-side sheet bytes used only for provider calls; never
+  // copied into the persisted story config, job request, logs or exports.
+  protagonistReferenceImage?: ReferenceImage;
 }
 
 export interface PersistedBookUsage {
@@ -79,6 +85,13 @@ export class BookPersistenceService {
     let imageCount = 0;
     let imageCostTotal = 0;
     let hasImageCost = false;
+    let protagonistReferenceApplied = false;
+    const protagonistConfig = isProtagonistMetadata(
+      input.storyConfig.protagonist,
+    )
+      ? input.storyConfig.protagonist
+      : undefined;
+    const referenceImage = input.protagonistReferenceImage;
 
     for (const page of input.book.pages) {
       let imagePath: string | undefined;
@@ -97,7 +110,14 @@ export class BookPersistenceService {
             imageSize: BOOK_IMAGE_SIZE,
             tenantId: input.userId,
             vertical: 'book',
+            ...(referenceImage
+              ? { referenceImages: [referenceImage] }
+              : {}),
           });
+
+          if (image.referenceApplied === true) {
+            protagonistReferenceApplied = true;
+          }
 
           if (image.usage?.costUsd !== undefined) {
             hasImageCost = true;
@@ -134,6 +154,19 @@ export class BookPersistenceService {
     const snapshotDedication = input.dedication
       ? formatDedicationText(input.dedication)
       : undefined;
+    const persistedConfig = protagonistConfig
+      ? buildPersistedProtagonistConfig(
+          input.storyConfig,
+          protagonistConfig,
+          protagonistReferenceApplied,
+        )
+      : input.storyConfig;
+    const responseConfig = protagonistConfig
+      ? {
+          ...input.storyConfig,
+          protagonist: input.storyConfig.protagonistName ?? '',
+        }
+      : input.storyConfig;
 
     let stored;
 
@@ -144,7 +177,7 @@ export class BookPersistenceService {
         snapshot: {
           title: input.book.title,
           dedication: snapshotDedication,
-          config: input.storyConfig,
+          config: persistedConfig,
           pages,
         },
         audit: {
@@ -192,17 +225,20 @@ export class BookPersistenceService {
         version: stored.currentVersion,
         title: stored.title,
         dedication: stored.version.dedication,
+        ...(input.book.characterBible !== undefined
+          ? { characterBible: input.book.characterBible }
+          : {}),
         dedicationTo: storedDedication?.to,
         dedicationReason: storedDedication?.reason,
         dedicationPosition: storedDedication?.position,
-        protagonist: config.protagonist,
+        protagonist: bookProtagonistName(responseConfig),
         scenery: config.scenery,
         mission: config.mission,
         style: config.style,
         storySize: config.storySize,
         audience: config.audience,
         customStructure: config.customStructure,
-        storyConfig: config,
+        storyConfig: responseConfig,
         totalPages: signedPages.length,
         pages: signedPages,
       },
@@ -221,6 +257,71 @@ export function buildImagePath(
   pageNumber: number,
 ): string {
   return `users/${userId}/jobs/${generationJobId}/page-${pageNumber}.png`;
+}
+
+function isProtagonistMetadata(
+  value: unknown,
+): value is BookProtagonistStoryMetadata {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    typeof (value as { photoId?: unknown }).photoId === 'string' &&
+    typeof (value as { sheetPath?: unknown }).sheetPath === 'string'
+  );
+}
+
+function buildPersistedProtagonistConfig(
+  config: BookStoryConfig,
+  protagonist: BookProtagonistStoryMetadata,
+  referenceApplied: boolean,
+): BookStoryConfig {
+  return {
+    ...config,
+    protagonist: {
+      photoId: protagonist.photoId,
+      traits: sanitizeTraits(protagonist.traits),
+      sheetPath: protagonist.sheetPath,
+      characterBible: protagonist.characterBible,
+      source: referenceApplied ? 'photo-sheet' : 'photo-traits',
+    },
+    ...(config.protagonistName
+      ? { protagonistName: config.protagonistName }
+      : {}),
+  };
+}
+
+function sanitizeTraits(
+  traits: Record<string, unknown>,
+): Record<string, unknown> {
+  const allowed = [
+    'hairColor',
+    'hairStyle',
+    'skinTone',
+    'eyeColor',
+    'glasses',
+    'freckles',
+    'assistiveDevices',
+    'clothingHints',
+    'distinguishingFeatures',
+  ];
+  const clean: Record<string, unknown> = {};
+
+  for (const key of allowed) {
+    const value = traits?.[key];
+
+    if (typeof value === 'string') {
+      clean[key] = value;
+    } else if (
+      key === 'assistiveDevices' &&
+      Array.isArray(value) &&
+      value.every((entry) => typeof entry === 'string')
+    ) {
+      clean[key] = [...value];
+    }
+  }
+
+  return clean;
 }
 
 function describeError(error: unknown): string {

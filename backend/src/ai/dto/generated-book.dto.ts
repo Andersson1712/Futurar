@@ -34,6 +34,9 @@ export class GeneratedBookDto {
   @ApiPropertyOptional({ maxLength: 200 })
   dedication?: string;
 
+  @ApiPropertyOptional({ maxLength: 500, description: 'book/v3 character bible' })
+  characterBible?: string;
+
   @ApiPropertyOptional({ maxLength: 80 })
   dedicationTo?: string;
 

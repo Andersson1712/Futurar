@@ -128,6 +128,37 @@ describe('BooksService', () => {
     expect(book.dedicationPosition).toBe('start');
   });
 
+  it('returns the protagonist label when stored alongside personalized metadata (SPEC-040)', async () => {
+    const { service } = buildService({
+      books: {
+        findById: jest.fn().mockResolvedValue(
+          buildBook({
+            version: {
+              ...buildBook().version,
+              config: {
+                protagonist: {
+                  photoId: '223e4567-e89b-42d3-a456-426614174000',
+                  traits: { hairColor: 'marrón' },
+                  sheetPath: 'users/user-1/profiles/student-1/character-sheet.png',
+                  characterBible: 'Niño de pelo marrón.',
+                  source: 'photo-sheet',
+                },
+                protagonistName: 'Ana',
+                scenery: 'Un bosque',
+                mission: 'Encontrar la estrella',
+                style: 'Acuarela',
+              },
+            },
+          }),
+        ),
+      },
+    });
+
+    const book = await service.get('book-1', 'user-1');
+
+    expect(book.protagonist).toBe('Ana');
+  });
+
   it('uses the default TTL when not configured', async () => {
     const { service, signedUrl } = buildService();
 
