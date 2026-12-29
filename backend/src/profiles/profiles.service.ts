@@ -1,4 +1,4 @@
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AiErrorException } from '../common/errors/ai-error.exception';
 import {
   PROTAGONIST_PHOTO_CASCADE,
@@ -37,6 +37,8 @@ import type {
 
 @Injectable()
 export class ProfilesService implements ProfileSettingsProvider {
+  private readonly logger = new Logger(ProfilesService.name);
+
   constructor(
     @Inject(PROFILE_REPOSITORY)
     private readonly repository: ProfileRepository,
@@ -95,7 +97,18 @@ export class ProfilesService implements ProfileSettingsProvider {
 
     if (!deactivated) throw profileNotFound();
 
-    await this.photoCascade?.deleteByProfile(teacherId, profileId);
+    // SPEC-040: the profile is already deactivated; a photo-cleanup failure
+    // must not turn a committed deactivation into a 503. Pending rows stay
+    // for the retention sweeper to delete at expiry.
+    try {
+      await this.photoCascade?.deleteByProfile(teacherId, profileId);
+    } catch (error) {
+      this.logger.warn(
+        `Protagonist photo cascade failed for profile ${profileId}: ${
+          error instanceof Error ? error.message : 'unknown error'
+        }`,
+      );
+    }
   }
 
   async getSettings(

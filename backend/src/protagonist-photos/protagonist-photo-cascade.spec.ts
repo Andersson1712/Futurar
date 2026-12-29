@@ -79,4 +79,28 @@ describe('profile deletion cascade (SPEC-040)', () => {
     expect(row?.deletedAt).toBeInstanceOf(Date);
     expect(row?.deleteReason).toBe('profile_deleted');
   });
+
+  it('keeps the profile deactivated when the photo cascade fails', async () => {
+    const profileRepository = new InMemoryProfileRepository();
+    const actionRepository = new InMemoryActionRepository();
+    const cascade = {
+      deleteByProfile: jest.fn().mockRejectedValue(new Error('storage down')),
+    };
+    const profiles = new ProfilesService(
+      profileRepository,
+      actionRepository,
+      new ActionsService(actionRepository),
+      cascade,
+    );
+    const profile = await profiles.create('teacher-1', { name: 'Ana' });
+
+    await expect(
+      profiles.deactivate(profile.id, 'teacher-1'),
+    ).resolves.toBeUndefined();
+    expect(cascade.deleteByProfile).toHaveBeenCalledWith(
+      'teacher-1',
+      profile.id,
+    );
+    expect(await profiles.list('teacher-1')).toHaveLength(0);
+  });
 });
