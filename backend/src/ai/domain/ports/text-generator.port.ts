@@ -1,4 +1,5 @@
 import type { GenerationVertical } from '../generation-vertical';
+import type { ReferenceImage } from './reference-image';
 
 export interface TextGenerationRequest {
   prompt: string;
@@ -11,6 +12,8 @@ export interface TextGenerationRequest {
   vertical?: GenerationVertical;
   // SPEC-036 D7: model resolved per teacher; adapters fall back to env.
   model?: string;
+  // SPEC-040: at most one reference image for vision analysis.
+  referenceImages?: ReferenceImage[];
 }
 
 export interface TextGenerationUsage {
@@ -25,6 +28,8 @@ export interface TextGenerationResult {
   text: string;
   model: string;
   usage?: TextGenerationUsage;
+  // SPEC-040: true when the provider accepted the reference image.
+  referenceApplied?: boolean;
 }
 
 export interface TextGeneratorPort {

@@ -18,14 +18,35 @@ export interface StoredPage {
   imagePath?: string;
 }
 
+export interface BookProtagonistStoryMetadata {
+  photoId: string;
+  traits: Record<string, unknown>;
+  sheetPath: string;
+  characterBible: string;
+  source: 'photo-sheet' | 'photo-traits';
+}
+
 export interface BookStoryConfig {
-  protagonist: string;
+  // SPEC-040: string for the text-only flow, metadata object for a
+  // personalized book; `protagonistName` keeps the human label in that case.
+  protagonist: string | BookProtagonistStoryMetadata;
+  protagonistName?: string;
   scenery: string;
   mission: string;
   style: string;
   storySize?: StorySize;
   audience?: Audience;
   customStructure?: string;
+}
+
+export function bookProtagonistName(
+  config: BookStoryConfig | undefined,
+): string {
+  if (!config) return '';
+
+  if (typeof config.protagonist === 'string') return config.protagonist;
+
+  return config.protagonistName ?? '';
 }
 
 export interface BookSnapshot {

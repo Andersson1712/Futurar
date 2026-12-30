@@ -1,6 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import type { GenerateBookRequestDto } from '../dto/generate-book-request.dto';
 import { AiProviderError } from '../ai.errors';
+import { AiErrorException } from '../../common/errors/ai-error.exception';
 import type { TextGeneratorPort } from '../domain/ports/text-generator.port';
 import type { JobRecord, JobRepository } from '../../jobs/job.repository';
 import { BookOutputParser } from './book-output.parser';
@@ -33,9 +34,10 @@ const JOB: JobRecord = {
   updatedAt: new Date('2026-01-01T00:00:00.000Z'),
 };
 
-function validBookText(count = 5): string {
+function validBookText(count = 5, characterBible?: string): string {
   return JSON.stringify({
     title: 'La aventura del dragón',
+    ...(characterBible !== undefined ? { characterBible } : {}),
     pages: Array.from({ length: count }, (_, index) => ({
       pageNumber: index + 1,
       content: `Un dragón cruza un bosque mágico para Encontrar la estrella en la página ${index + 1}.`,
@@ -46,7 +48,11 @@ function validBookText(count = 5): string {
 
 function buildRunner(
   job: JobRecord | null = JOB,
-  options: { imagesEnabled?: boolean } = {},
+  options: {
+    imagesEnabled?: boolean;
+    protagonistPhotos?: unknown;
+    protagonistStorage?: unknown;
+  } = {},
 ) {
   const findById = jest.fn().mockResolvedValue(job);
   const markProcessing = jest.fn().mockResolvedValue(undefined);
@@ -101,6 +107,8 @@ function buildRunner(
     fakePinoLogger(),
     metrics,
     configService,
+    options.protagonistPhotos as never,
+    options.protagonistStorage as never,
   );
 
   return {
@@ -326,6 +334,159 @@ describe('GenerationRunner', () => {
       [PersistBookInput]
     >;
     expect(persistCalls[0][0].storyConfig.customStructure).toBeUndefined();
+  });
+
+  it('uses book/v3, downloads the sheet once and persists protagonist metadata without bytes (SPEC-040)', async () => {
+    const photoId = '223e4567-e89b-42d3-a456-426614174000';
+    const sheetPath = 'users/user-1/profiles/student-1/character-sheet.png';
+    const sheetBytes = Buffer.from('character-sheet-reference-bytes');
+    const traits = {
+      hairColor: 'marrón',
+      assistiveDevices: ['wheelchair'],
+    };
+    const job = {
+      ...JOB,
+      request: {
+        ...REQUEST,
+        profileId: 'student-1',
+        protagonistPhotoId: photoId,
+      },
+    };
+    const resolveActivePhoto = jest.fn().mockResolvedValue({
+      id: photoId,
+      profileId: 'student-1',
+      traits,
+      sheetPath,
+    });
+    const downloadSheet = jest.fn().mockResolvedValue(sheetBytes);
+    const { runner, generate, persistWithUsage, complete } = buildRunner(job, {
+      protagonistPhotos: { resolveActivePhoto },
+      protagonistStorage: { downloadSheet },
+    });
+    generate.mockResolvedValue({
+      text: validBookText(5, 'Niño de pelo marrón con silla de ruedas.'),
+      model: 'gemini-test',
+    });
+
+    await runner.run('job-1');
+
+    expect(resolveActivePhoto).toHaveBeenCalledWith('user-1', photoId);
+    expect(downloadSheet).toHaveBeenCalledTimes(1);
+    expect(downloadSheet).toHaveBeenCalledWith(sheetPath);
+    expect(generate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        prompt: expect.stringContaining('marrón'),
+        systemInstruction: expect.stringMatching(/fotorrealista|photorealistic/),
+      }),
+    );
+    const persistCalls = persistWithUsage.mock.calls as unknown as Array<
+      [PersistBookInput]
+    >;
+    const input = persistCalls[0][0];
+    expect(input.promptVersion).toBe('book/v3');
+    expect(input.storyConfig.protagonist).toMatchObject({
+      photoId,
+      traits,
+      sheetPath,
+      characterBible: 'Niño de pelo marrón con silla de ruedas.',
+      source: 'photo-traits',
+    });
+    expect(input.protagonistReferenceImage).toEqual({
+      data: sheetBytes,
+      mimeType: 'image/png',
+    });
+    expect(job.request).toEqual({
+      ...REQUEST,
+      profileId: 'student-1',
+      protagonistPhotoId: photoId,
+    });
+    expect(JSON.stringify(job.request)).not.toContain(
+      sheetBytes.toString('base64'),
+    );
+    expect(JSON.stringify(job.request)).not.toContain(sheetPath);
+    expect(JSON.stringify(input.storyConfig)).not.toContain(
+      sheetBytes.toString('base64'),
+    );
+    expect(complete).toHaveBeenCalled();
+  });
+
+  it('rejects a protagonist photo without sheet before provider calls (SPEC-040)', async () => {
+    const photoId = '223e4567-e89b-42d3-a456-426614174000';
+    const job = {
+      ...JOB,
+      request: { ...REQUEST, protagonistPhotoId: photoId },
+    };
+    const resolveActivePhoto = jest.fn().mockResolvedValue({
+      id: photoId,
+      traits: { hairColor: 'marrón' },
+      sheetPath: undefined,
+    });
+    const { runner, generate, persistWithUsage } = buildRunner(job, {
+      protagonistPhotos: { resolveActivePhoto },
+      protagonistStorage: { downloadSheet: jest.fn() },
+    });
+
+    await expect(runner.run('job-1')).rejects.toMatchObject({
+      status: 422,
+      code: 'VALIDATION_ERROR',
+    });
+    expect(generate).not.toHaveBeenCalled();
+    expect(persistWithUsage).not.toHaveBeenCalled();
+  });
+
+  it('rejects expired or missing protagonist photos before provider calls (SPEC-040)', async () => {
+    const photoId = '223e4567-e89b-42d3-a456-426614174000';
+    for (const failure of [
+      new AiErrorException(410, 'PROTAGONIST_PHOTO_EXPIRED', 'expired'),
+      new AiErrorException(404, 'PROTAGONIST_PHOTO_NOT_FOUND', 'missing'),
+    ]) {
+      const job = {
+        ...JOB,
+        request: { ...REQUEST, protagonistPhotoId: photoId },
+      };
+      const { runner, generate, persistWithUsage } = buildRunner(job, {
+        protagonistPhotos: {
+          resolveActivePhoto: jest.fn().mockRejectedValue(failure),
+        },
+        protagonistStorage: { downloadSheet: jest.fn() },
+      });
+
+      await expect(runner.run('job-1')).rejects.toMatchObject({
+        code: failure.code,
+      });
+      expect(generate).not.toHaveBeenCalled();
+      expect(persistWithUsage).not.toHaveBeenCalled();
+    }
+  });
+
+  it('rejects a book/v3 output missing characterBible without persisting (SPEC-040)', async () => {
+    const photoId = '223e4567-e89b-42d3-a456-426614174000';
+    const job = {
+      ...JOB,
+      request: { ...REQUEST, protagonistPhotoId: photoId },
+    };
+    const { runner, generate, persistWithUsage, complete } = buildRunner(job, {
+      protagonistPhotos: {
+        resolveActivePhoto: jest.fn().mockResolvedValue({
+          id: photoId,
+          traits: { hairColor: 'marrón' },
+          sheetPath: 'users/user-1/profiles/student-1/character-sheet.png',
+        }),
+      },
+      protagonistStorage: {
+        downloadSheet: jest.fn().mockResolvedValue(Buffer.from('sheet')),
+      },
+    });
+    generate.mockResolvedValue({
+      text: validBookText(5),
+      model: 'gemini-test',
+    });
+
+    await expect(runner.run('job-1')).rejects.toMatchObject({
+      code: 'INVALID_OUTPUT',
+    });
+    expect(persistWithUsage).not.toHaveBeenCalled();
+    expect(complete).not.toHaveBeenCalled();
   });
 
   it('throws NOT_FOUND when the job does not exist', async () => {

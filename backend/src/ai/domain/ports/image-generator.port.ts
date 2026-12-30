@@ -1,4 +1,5 @@
 import type { GenerationVertical } from '../generation-vertical';
+import type { ReferenceImage } from './reference-image';
 
 export type ImageSize = '1K' | '2K' | '4K';
 
@@ -11,6 +12,8 @@ export interface ImageGenerationRequest {
   vertical?: GenerationVertical;
   // SPEC-036 D7: model resolved per teacher; adapters fall back to env.
   model?: string;
+  // SPEC-040: at most one reference image guiding the illustration.
+  referenceImages?: ReferenceImage[];
 }
 
 export interface ImageGenerationUsage {
@@ -24,6 +27,8 @@ export interface ImageGenerationResult {
   mimeType: string;
   model: string;
   usage?: ImageGenerationUsage;
+  // SPEC-040: true only when the provider actually applied the reference.
+  referenceApplied?: boolean;
 }
 
 export interface ImageGeneratorPort {

@@ -1,6 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { GenerateContentResponseUsageMetadata } from '@google/genai';
+import {
+  createPartFromBase64,
+  createPartFromText,
+  createUserContent,
+  type GenerateContentResponseUsageMetadata,
+} from '@google/genai';
 import { AiProviderError, toProviderError } from '../../ai.errors';
 import {
   TextGenerationRequest,
@@ -41,10 +46,20 @@ export class GeminiTextAdapter implements TextGeneratorPort {
         GEMINI_DEFAULTS.textModel,
       );
 
+    const reference = request.referenceImages?.[0];
+
     try {
       const response = await client.models.generateContent({
         model,
-        contents: request.prompt,
+        contents: reference
+          ? createUserContent([
+              createPartFromText(request.prompt),
+              createPartFromBase64(
+                reference.data.toString('base64'),
+                reference.mimeType,
+              ),
+            ])
+          : request.prompt,
         config: {
           systemInstruction: request.systemInstruction,
           temperature: request.temperature,
@@ -64,7 +79,12 @@ export class GeminiTextAdapter implements TextGeneratorPort {
         );
       }
 
-      return { text, model, usage: mapUsage(response.usageMetadata) };
+      return {
+        text,
+        model,
+        usage: mapUsage(response.usageMetadata),
+        ...(reference ? { referenceApplied: true } : {}),
+      };
     } catch (error) {
       throw toProviderError(error);
     }

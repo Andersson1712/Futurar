@@ -260,6 +260,71 @@ export const TRANSLATIONS = {
   'editor.audienceTeen': 'Juvenil',
   'editor.audienceAdult': 'Adultos',
 
+  'wizard.myProtagonist': 'Mi protagonista',
+
+  'protagonist.tab': 'Foto del protagonista',
+  'protagonist.title': 'Protagonista',
+  'protagonist.description':
+    'Subí una foto del estudiante para crear su hoja de personaje y usarla en sus cuentos.',
+  'protagonist.loading': 'Cargando la foto del protagonista...',
+  'protagonist.consentLabel':
+    'Confirmo que soy madre, padre o tutor legal del estudiante y autorizo el uso de esta foto para crear su personaje del cuento. La foto original se guarda solo por 24 horas.',
+  'protagonist.consentRequired':
+    'Marcá la autorización del tutor para poder subir la foto.',
+  'protagonist.fileLabel': 'Foto del estudiante (JPG o PNG)',
+  'protagonist.fileHint':
+    'La foto se borra automáticamente después de 24 horas o al generar la hoja de personaje.',
+  'protagonist.fileSelected': 'Archivo elegido: {name}',
+  'protagonist.upload': 'Subir foto',
+  'protagonist.uploading': 'Subiendo foto...',
+  'protagonist.uploadProgress': 'Progreso de subida de la foto',
+  'protagonist.uploadSuccess':
+    'Foto subida. Revisá los rasgos y generá la hoja de personaje.',
+  'protagonist.previewAlt': 'Vista previa de la foto del estudiante',
+  'protagonist.retentionNotice': 'La foto original se borra el {dateTime}.',
+  'protagonist.traitsTitle': 'Rasgos del personaje',
+  'protagonist.hairColor': 'Color de pelo',
+  'protagonist.hairStyle': 'Peinado',
+  'protagonist.skinTone': 'Tono de piel',
+  'protagonist.eyeColor': 'Color de ojos',
+  'protagonist.glasses': 'Anteojos (detalles)',
+  'protagonist.freckles': 'Pecas (detalles)',
+  'protagonist.assistiveDevices': 'Dispositivos de apoyo',
+  'protagonist.deviceWheelchair': 'Silla de ruedas',
+  'protagonist.deviceWalker': 'Andador',
+  'protagonist.deviceEyeglasses': 'Anteojos',
+  'protagonist.deviceHearingAid': 'Audífono',
+  'protagonist.deviceOther': 'Otro',
+  'protagonist.clothingHints': 'Ropa habitual',
+  'protagonist.distinguishingFeatures': 'Rasgos distintivos',
+  'protagonist.maxLengthHint': 'Hasta 80 caracteres',
+  'protagonist.saveTraits': 'Guardar rasgos',
+  'protagonist.traitsSaved': 'Rasgos guardados.',
+  'protagonist.generateSheet': 'Generar hoja de personaje',
+  'protagonist.generatingSheet': 'Generando hoja de personaje...',
+  'protagonist.sheetReady':
+    'Hoja de personaje lista. La foto original ya se eliminó.',
+  'protagonist.delete': 'Borrar foto ahora',
+  'protagonist.deleteTitle': 'Borrar foto del protagonista',
+  'protagonist.deleteQuestion':
+    '¿Borrar la foto ahora? Esta acción no se puede deshacer.',
+  'protagonist.deleteConfirm': 'Sí, borrar la foto',
+  'protagonist.cancel': 'Cancelar',
+  'protagonist.deleting': 'Borrando foto...',
+  'protagonist.deleted': 'Foto borrada.',
+  'protagonist.featureDisabled':
+    'La función de protagonista con foto está deshabilitada por el servidor.',
+  'protagonist.errorExpired':
+    'La foto del protagonista ya venció. Subí una nueva foto.',
+  'protagonist.errorNotFound':
+    'No encontramos la foto del protagonista.',
+  'protagonist.errorValidation':
+    'Revisá los datos de la foto y los rasgos e intentá de nuevo.',
+  'protagonist.errorNetwork':
+    'No pudimos conectar con el servidor. Revisá la conexión e intentá de nuevo.',
+  'protagonist.errorGeneric':
+    'No pudimos completar la operación. Intentá de nuevo.',
+
   'editor.contacts': 'Contactos',
   'editor.catalogHint':
     'Las opciones se comparten entre perfiles. Habilitá las que use este estudiante; el icono se genera automáticamente según el nombre.',
@@ -393,7 +458,18 @@ export const MESSAGES = {
   },
 } as const;
 
+const PROTAGONIST_ERROR_KEYS: Record<string, MessageKey> = {
+  PROTAGONIST_FEATURE_DISABLED: 'protagonist.featureDisabled',
+  PROTAGONIST_PHOTO_EXPIRED: 'protagonist.errorExpired',
+  PROTAGONIST_PHOTO_NOT_FOUND: 'protagonist.errorNotFound',
+  VALIDATION_ERROR: 'protagonist.errorValidation',
+};
+
 export function messageForErrorCode(code?: string): string {
+  if (code && PROTAGONIST_ERROR_KEYS[code]) {
+    return t(PROTAGONIST_ERROR_KEYS[code]);
+  }
+
   if (code && ERROR_MESSAGES[code]) {
     return ERROR_MESSAGES[code];
   }

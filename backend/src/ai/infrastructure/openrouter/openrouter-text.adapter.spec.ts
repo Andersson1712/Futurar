@@ -172,6 +172,57 @@ describe('OpenRouterTextAdapter (SPEC-033)', () => {
     expect(result.model).toBe('google/gemini-3.8-flash');
   });
 
+  it('sends a data URI image_url content part for reference images (SPEC-040)', async () => {
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValue(jsonResponse(chatBody('{"hairColor":"brown"}')));
+    const { adapter } = buildAdapter(fetchMock);
+    const data = Buffer.from('photo-bytes');
+
+    const result = await adapter.generate({
+      prompt: 'Analyze the photo',
+      systemInstruction: 'System',
+      responseJsonSchema: BOOK_SCHEMA,
+      referenceImages: [{ data, mimeType: 'image/jpeg' }],
+    });
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const sent = JSON.parse(init.body as string) as {
+      messages: Array<{ role: string; content: unknown }>;
+    };
+    expect(sent.messages).toEqual([
+      { role: 'system', content: 'System' },
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'Analyze the photo' },
+          {
+            type: 'image_url',
+            image_url: {
+              url: `data:image/jpeg;base64,${data.toString('base64')}`,
+            },
+          },
+        ],
+      },
+    ]);
+    expect(result.referenceApplied).toBe(true);
+  });
+
+  it('fails with PROVIDER_UNAVAILABLE when a model rejects the reference image', async () => {
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValue(new Response('unsupported image input', { status: 400 }));
+    const { adapter } = buildAdapter(fetchMock);
+
+    await expect(
+      adapter.generate({
+        prompt: 'Analyze the photo',
+        responseJsonSchema: BOOK_SCHEMA,
+        referenceImages: [{ data: Buffer.from('x'), mimeType: 'image/png' }],
+      }),
+    ).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+  });
+
   it('throws CONTENT_BLOCKED when the completion has no content', async () => {
     const fetchMock = jest.fn().mockResolvedValue(
       jsonResponse({

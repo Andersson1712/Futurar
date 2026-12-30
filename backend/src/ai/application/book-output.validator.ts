@@ -24,6 +24,7 @@ export const BOOK_LIMITS = {
   maxDedicationChars: 200,
   maxPageChars: 2000,
   maxImagePromptChars: 500,
+  maxCharacterBibleChars: 500,
   maxTotalChars: 20_000,
 } as const;
 
@@ -102,6 +103,12 @@ class GeneratedBookPayloadDto {
   @MaxLength(BOOK_LIMITS.maxDedicationChars)
   dedication?: string;
 
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(BOOK_LIMITS.maxCharacterBibleChars)
+  characterBible?: string;
+
   @IsArray()
   @ArrayMinSize(BOOK_LIMITS.minPages)
   @ArrayMaxSize(BOOK_LIMITS.maxPages)
@@ -118,6 +125,12 @@ export interface BookValidationContext {
   scenery: string;
   mission: string;
   imagesEnabled: boolean;
+  // SPEC-040: books generated with a photo protagonist use book/v3 and must
+  // include the root `characterBible` field.
+  characterBibleRequired?: boolean;
+  promptVersion?: string;
+  protagonistTraits?: unknown;
+  protagonistPhotoId?: string;
 }
 
 export interface BookInputToModerate {
@@ -161,6 +174,27 @@ export class BookOutputValidator {
       throw invalidOutput();
     }
 
+    const characterBibleRequired =
+      context.characterBibleRequired === true ||
+      context.promptVersion === 'book/v3' ||
+      context.protagonistTraits !== undefined ||
+      context.protagonistPhotoId !== undefined;
+
+    if (
+      characterBibleRequired &&
+      (dto.characterBible === undefined ||
+        dto.characterBible.trim().length === 0)
+    ) {
+      throw invalidOutput();
+    }
+
+    if (
+      dto.characterBible !== undefined &&
+      dto.characterBible.trim().length === 0
+    ) {
+      throw invalidOutput();
+    }
+
     for (const page of dto.pages) {
       if (page.content.trim().length === 0) {
         throw invalidOutput();
@@ -197,6 +231,9 @@ export class BookOutputValidator {
     return {
       title: dto.title,
       dedication: dto.dedication,
+      ...(characterBibleRequired
+        ? { characterBible: dto.characterBible }
+        : {}),
       totalPages: dto.pages.length,
       pages: dto.pages.map((page) => ({
         pageNumber: page.pageNumber,
