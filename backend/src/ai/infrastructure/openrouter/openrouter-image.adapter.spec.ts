@@ -134,6 +134,23 @@ describe('OpenRouterImageAdapter (SPEC-033)', () => {
     expect(resolveImage).toHaveBeenCalledWith('t1', 'book');
   });
 
+  it('ignores reference images and reports referenceApplied false (SPEC-040)', async () => {
+    const fetchMock = jest.fn().mockResolvedValue(imageResponse('aGk='));
+    const { adapter } = buildAdapter(fetchMock);
+
+    const result = await adapter.generate({
+      prompt: 'A castle',
+      referenceImages: [{ data: Buffer.from('sheet'), mimeType: 'image/png' }],
+    });
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const sent = JSON.parse(init.body as string) as Record<string, unknown>;
+    expect(sent).not.toHaveProperty('referenceImages');
+    expect(sent).not.toHaveProperty('input_references');
+    expect(result.referenceApplied).toBe(false);
+    expect(adapter.supportsReferenceImages).toBe(false);
+  });
+
   it('records the provider cost when OpenRouter reports usage.cost (SPEC-033B)', async () => {
     const fetchMock = jest
       .fn()

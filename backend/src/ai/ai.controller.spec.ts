@@ -94,6 +94,26 @@ describe('AiController', () => {
     expect(response.body).toMatchObject({ code: 'VALIDATION_FAILED' });
   });
 
+  it('validates the optional protagonistPhotoId as a uuid (SPEC-040)', async () => {
+    const invalid = await request(app.getHttpServer())
+      .post('/api/v1/ai/books/generate')
+      .set('Idempotency-Key', 'key-12345678')
+      .send({ ...VALID_BODY, protagonistPhotoId: 'not-a-uuid' })
+      .expect(400);
+    expect(invalid.body).toMatchObject({ code: 'VALIDATION_FAILED' });
+
+    const validId = '223e4567-e89b-42d3-a456-426614174000';
+    requestGeneration.mockResolvedValue({ jobId: 'job-1', status: 'queued' });
+    await request(app.getHttpServer())
+      .post('/api/v1/ai/books/generate')
+      .set('Idempotency-Key', 'key-valid-photo')
+      .send({ ...VALID_BODY, protagonistPhotoId: validId })
+      .expect(202);
+    expect(requestGeneration).toHaveBeenCalledWith(
+      expect.objectContaining({ protagonistPhotoId: validId }),
+    );
+  });
+
   it('rejects unknown properties (forbidNonWhitelisted)', async () => {
     const response = await request(app.getHttpServer())
       .post('/api/v1/ai/books/generate')

@@ -22,9 +22,16 @@ interface OpenRouterImageResponse {
  * Posts the dedicated Image API with a normalized subset only
  * (`aspect_ratio`, `size`); `n > 1`, streaming and `input_references`
  * are not used in this SPEC. Maps `data[0].b64_json` → bytes.
+ *
+ * SPEC-040: this adapter does NOT support reference images. Any
+ * `referenceImages` are intentionally ignored (never sent to the
+ * provider) and the result reports `referenceApplied: false`, so callers
+ * fall back to traits-only prompts.
  */
 @Injectable()
 export class OpenRouterImageAdapter implements ImageGeneratorPort {
+  readonly supportsReferenceImages = false;
+
   constructor(
     private readonly client: OpenRouterClient,
     private readonly modelSelection: ModelSelectionService,
@@ -72,6 +79,7 @@ export class OpenRouterImageAdapter implements ImageGeneratorPort {
         mimeType: 'image/png',
         model,
         usage: mapUsage(response.usage),
+        referenceApplied: false,
       };
     } catch (error) {
       throw toProviderError(error);

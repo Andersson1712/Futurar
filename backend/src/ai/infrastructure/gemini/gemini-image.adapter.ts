@@ -1,6 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Modality } from '@google/genai';
+import {
+  Modality,
+  createPartFromBase64,
+  createPartFromText,
+  createUserContent,
+} from '@google/genai';
 import { AiProviderError, toProviderError } from '../../ai.errors';
 import {
   ImageGenerationRequest,
@@ -12,6 +17,8 @@ import { GEMINI_DEFAULTS, resolveGeminiConfigValue } from './gemini.config';
 
 @Injectable()
 export class GeminiImageAdapter implements ImageGeneratorPort {
+  readonly supportsReferenceImages = true;
+
   constructor(
     private readonly clientProvider: GeminiClientProvider,
     private readonly configService: ConfigService,
@@ -29,10 +36,20 @@ export class GeminiImageAdapter implements ImageGeneratorPort {
         GEMINI_DEFAULTS.imageModel,
       );
 
+    const reference = request.referenceImages?.[0];
+
     try {
       const response = await client.models.generateContent({
         model,
-        contents: request.prompt,
+        contents: reference
+          ? createUserContent([
+              createPartFromText(request.prompt),
+              createPartFromBase64(
+                reference.data.toString('base64'),
+                reference.mimeType,
+              ),
+            ])
+          : request.prompt,
         config: {
           responseModalities: [Modality.TEXT, Modality.IMAGE],
           imageConfig: {
@@ -58,6 +75,7 @@ export class GeminiImageAdapter implements ImageGeneratorPort {
         data: Buffer.from(inlineData.data, 'base64'),
         mimeType: inlineData.mimeType ?? 'image/png',
         model,
+        referenceApplied: Boolean(reference),
       };
     } catch (error) {
       throw toProviderError(error);

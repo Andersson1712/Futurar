@@ -339,6 +339,129 @@ describe('BookPersistenceService', () => {
     expect(save).toHaveBeenCalledTimes(1);
   });
 
+  it('passes the character sheet reference to every page and persists photo-sheet metadata without bytes (SPEC-040)', async () => {
+    const { service, save, generate, upload } = buildService({
+      imagesEnabled: true,
+    });
+    generate.mockResolvedValue({
+      data: Buffer.from('page-image'),
+      mimeType: 'image/png',
+      model: 'image-model',
+      referenceApplied: true,
+    });
+    const sheetBytes = Buffer.from('sheet-reference-bytes');
+    const traits = {
+      hairColor: 'marrón',
+      assistiveDevices: ['wheelchair'],
+    };
+    const config = {
+      ...STORY_CONFIG,
+      protagonist: {
+        photoId: '223e4567-e89b-42d3-a456-426614174000',
+        traits,
+        sheetPath: 'users/user-1/profiles/student-1/character-sheet.png',
+        characterBible: 'Niño de pelo marrón con silla de ruedas.',
+        source: 'photo-traits' as const,
+      },
+      protagonistName: 'Un dragón curioso',
+    };
+
+    const result = await service.persistWithUsage({
+      userId: 'user-1',
+      profileId: 'student-1',
+      book: {
+        ...BOOK,
+        characterBible: 'Niño de pelo marrón con silla de ruedas.',
+        pages: [
+          ...BOOK.pages,
+          {
+            pageNumber: 2,
+            content: 'Y fueron felices',
+            imagePrompt: 'another page',
+          },
+        ],
+      },
+      model: 'gemini-test',
+      promptVersion: 'book/v3',
+      storyConfig: config,
+      generationJobId: 'job-1',
+      protagonistReferenceImage: {
+        data: sheetBytes,
+        mimeType: 'image/png',
+      },
+    });
+
+    expect(generate).toHaveBeenCalledTimes(2);
+    for (const [request] of generate.mock.calls as unknown as Array<[{
+      referenceImages?: Array<{ data: Buffer; mimeType: string }>;
+      prompt: string;
+    }]>) {
+      expect(request.referenceImages).toEqual([
+        { data: sheetBytes, mimeType: 'image/png' },
+      ]);
+    }
+    expect(upload).toHaveBeenCalledTimes(2);
+
+    const saved = firstSaveInput(save);
+    const protagonist = saved.snapshot.config?.protagonist;
+    expect(protagonist).toEqual({
+      photoId: '223e4567-e89b-42d3-a456-426614174000',
+      traits,
+      sheetPath: 'users/user-1/profiles/student-1/character-sheet.png',
+      characterBible: 'Niño de pelo marrón con silla de ruedas.',
+      source: 'photo-sheet',
+    });
+    expect(saved.snapshot.config?.protagonistName).toBe('Un dragón curioso');
+    const serialized = JSON.stringify(saved);
+    expect(serialized).not.toContain(sheetBytes.toString('base64'));
+    expect(serialized).not.toContain(sheetBytes.toString());
+    expect(result.book.protagonist).toBe('Un dragón curioso');
+    expect(result.book.characterBible).toBe(
+      'Niño de pelo marrón con silla de ruedas.',
+    );
+  });
+
+  it('falls back to photo-traits when the provider does not apply the reference (SPEC-040)', async () => {
+    const { service, save, generate } = buildService({ imagesEnabled: true });
+    generate.mockResolvedValue({
+      data: Buffer.from('page-image'),
+      mimeType: 'image/png',
+      model: 'image-model',
+      referenceApplied: false,
+    });
+    const config = {
+      ...STORY_CONFIG,
+      protagonist: {
+        photoId: '223e4567-e89b-42d3-a456-426614174000',
+        traits: { hairColor: 'rubio' },
+        sheetPath: 'users/user-1/profiles/student-1/character-sheet.png',
+        characterBible: 'Niño rubio.',
+        source: 'photo-traits' as const,
+      },
+      protagonistName: 'Un dragón curioso',
+    };
+
+    await service.persist({
+      userId: 'user-1',
+      profileId: 'student-1',
+      book: BOOK,
+      model: 'openrouter-model',
+      promptVersion: 'book/v3',
+      storyConfig: config,
+      generationJobId: 'job-1',
+      protagonistReferenceImage: { data: Buffer.from('sheet'), mimeType: 'image/png' },
+    });
+
+    expect(generate).toHaveBeenCalled();
+    expect(firstSaveInput(save).snapshot.config?.protagonist).toEqual({
+      photoId: '223e4567-e89b-42d3-a456-426614174000',
+      traits: { hairColor: 'rubio' },
+      sheetPath: 'users/user-1/profiles/student-1/character-sheet.png',
+      characterBible: 'Niño rubio.',
+      source: 'photo-traits',
+    });
+  });
+
   it('still surfaces the DB failure when image cleanup also fails', async () => {
     const { service, remove } = buildService({
       imagesEnabled: true,

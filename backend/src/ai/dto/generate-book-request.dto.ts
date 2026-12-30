@@ -92,4 +92,13 @@ export class GenerateBookRequestDto {
   @IsOptional()
   @IsUUID()
   profileId?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Opaque protagonist photo id; the profile character sheet becomes the protagonist',
+  })
+  @IsOptional()
+  @IsUUID()
+  protagonistPhotoId?: string;
 }

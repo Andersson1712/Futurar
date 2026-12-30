@@ -5,6 +5,7 @@ import { BookGenerationService } from './book-generation.service';
 import { BookOutputValidator } from './book-output.validator';
 import type { BookGenerationCommand } from './book-generation.use-case';
 import type { ProfileSettingsProvider } from '../../profiles/profile-settings.provider';
+import type { ProtagonistPhotosService } from '../../protagonist-photos/protagonist-photos.service';
 
 const COMMAND: BookGenerationCommand = {
   protagonist: 'Un dragón curioso',
@@ -32,6 +33,7 @@ function buildService(
     current?: JobRecord;
     found?: JobRecord;
     defaults?: { storySize?: 'small' | 'medium' | 'large'; audience?: 'child' | 'teen' | 'adult' };
+    resolveActivePhoto?: jest.Mock;
   } = {},
 ) {
   const create = jest.fn().mockResolvedValue(buildJob());
@@ -46,14 +48,27 @@ function buildService(
   const profileSettings = {
     getBookDefaults,
   } as unknown as ProfileSettingsProvider;
+  const resolveActivePhoto = options.resolveActivePhoto;
+  const protagonistPhotos = resolveActivePhoto
+    ? ({ resolveActivePhoto } as unknown as ProtagonistPhotosService)
+    : undefined;
   const service = new BookGenerationService(
     new BookOutputValidator(),
     jobs,
     queue,
     profileSettings,
+    protagonistPhotos,
   );
 
-  return { service, create, findById, find, enqueue, getBookDefaults };
+  return {
+    service,
+    create,
+    findById,
+    find,
+    enqueue,
+    getBookDefaults,
+    resolveActivePhoto,
+  };
 }
 
 describe('BookGenerationService', () => {
@@ -148,6 +163,85 @@ describe('BookGenerationService', () => {
     await expect(service.requestGeneration(COMMAND)).rejects.toThrow(
       'redis down',
     );
+  });
+
+  it('validates the photo protagonist and persists only the opaque uuid in the job request', async () => {
+    const photoId = '223e4567-e89b-42d3-a456-426614174000';
+    const resolveActivePhoto = jest.fn().mockResolvedValue({
+      id: photoId,
+      profileId: 'student-1',
+      traits: { hairColor: 'marrón' },
+      sheetPath: `users/user-1/profiles/student-1/character-sheet.png`,
+    });
+    const { service, create, resolveActivePhoto: resolver } = buildService({
+      resolveActivePhoto,
+    });
+    const command = {
+      ...COMMAND,
+      protagonistPhotoId: photoId,
+      profileId: 'student-1',
+    };
+
+    await service.requestGeneration(command);
+
+    expect(resolver).toHaveBeenCalledWith('user-1', photoId);
+    expect(create).toHaveBeenCalledWith({
+      userId: 'user-1',
+      request: command,
+    });
+    const storedRequest = JSON.stringify(create.mock.calls[0][0].request);
+    expect(storedRequest).toContain(photoId);
+    expect(storedRequest).not.toContain('character-sheet.png');
+    expect(storedRequest).not.toContain('Buffer');
+  });
+
+  it('rejects a photo protagonist without a character sheet with 422 before creating a job', async () => {
+    const photoId = '223e4567-e89b-42d3-a456-426614174000';
+    const resolveActivePhoto = jest.fn().mockResolvedValue({
+      id: photoId,
+      sheetPath: undefined,
+    });
+    const { service, create, enqueue } = buildService({ resolveActivePhoto });
+
+    const error = await service
+      .requestGeneration({ ...COMMAND, protagonistPhotoId: photoId })
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(AiErrorException);
+    expect(error).toMatchObject({ status: 422, code: 'VALIDATION_ERROR' });
+    expect((error as Error).message).toMatch(/character sheet/i);
+    expect(create).not.toHaveBeenCalled();
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it('propagates expired or foreign protagonist photo errors before creating a job', async () => {
+    const photoId = '223e4567-e89b-42d3-a456-426614174000';
+    for (const failure of [
+      new AiErrorException(410, 'PROTAGONIST_PHOTO_EXPIRED', 'expired'),
+      new AiErrorException(404, 'PROTAGONIST_PHOTO_NOT_FOUND', 'missing'),
+    ]) {
+      const build = buildService({
+        resolveActivePhoto: jest.fn().mockRejectedValue(failure),
+      });
+
+      await expect(
+        build.service.requestGeneration({
+          ...COMMAND,
+          protagonistPhotoId: photoId,
+        }),
+      ).rejects.toMatchObject({ code: failure.code });
+      expect(build.create).not.toHaveBeenCalled();
+    }
+  });
+
+  it('keeps the text-only request untouched when protagonistPhotoId is absent', async () => {
+    const resolveActivePhoto = jest.fn();
+    const { service, create } = buildService({ resolveActivePhoto });
+
+    await service.requestGeneration(COMMAND);
+
+    expect(resolveActivePhoto).not.toHaveBeenCalled();
+    expect(create.mock.calls[0][0].request).toEqual(COMMAND);
   });
 
   it('returns the job status scoped to the user', async () => {

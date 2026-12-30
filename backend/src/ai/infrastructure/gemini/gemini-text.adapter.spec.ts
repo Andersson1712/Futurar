@@ -1,5 +1,10 @@
 import { ConfigService } from '@nestjs/config';
-import type { GoogleGenAI } from '@google/genai';
+import {
+  createPartFromBase64,
+  createPartFromText,
+  createUserContent,
+  type GoogleGenAI,
+} from '@google/genai';
 import { AiProviderError } from '../../ai.errors';
 import { GeminiTextAdapter } from './gemini-text.adapter';
 import { GeminiClientProvider } from './gemini-client.provider';
@@ -48,6 +53,27 @@ describe('GeminiTextAdapter', () => {
     const result = await adapter.generate({ prompt: 'hi' });
 
     expect(result.model).toBe('gemini-test-model');
+  });
+
+  it('sends a reference image as a multimodal user content part (SPEC-040)', async () => {
+    const generateContent = jest.fn().mockResolvedValue({ text: '{"hairColor":"brown"}' });
+    const adapter = buildAdapter(generateContent);
+    const data = Buffer.from('reference-photo');
+
+    const result = await adapter.generate({
+      prompt: 'Analyze the photo',
+      referenceImages: [{ data, mimeType: 'image/jpeg' }],
+    });
+
+    expect(generateContent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        contents: createUserContent([
+          createPartFromText('Analyze the photo'),
+          createPartFromBase64(data.toString('base64'), 'image/jpeg'),
+        ]),
+      }),
+    );
+    expect(result.referenceApplied).toBe(true);
   });
 
   it('throws CONTENT_BLOCKED when the response has no text', async () => {

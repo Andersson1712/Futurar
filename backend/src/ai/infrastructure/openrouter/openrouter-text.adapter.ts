@@ -83,23 +83,63 @@ export class OpenRouterTextAdapter implements TextGeneratorPort {
         );
       }
 
-      return { text, model, usage: mapUsage(response.usage) };
+      return {
+        text,
+        model,
+        usage: mapUsage(response.usage),
+        ...(request.referenceImages?.length ? { referenceApplied: true } : {}),
+      };
     } catch (error) {
-      throw toProviderError(error);
+      const providerError = toProviderError(error);
+
+      if (
+        request.referenceImages?.length &&
+        providerError.code === 'INVALID_REQUEST'
+      ) {
+        throw new AiProviderError(
+          'PROVIDER_UNAVAILABLE',
+          'The selected OpenRouter model cannot process the reference image',
+          providerError,
+        );
+      }
+
+      throw providerError;
     }
   }
 }
 
-function buildMessages(
-  request: TextGenerationRequest,
-): Array<{ role: string; content: string }> {
-  const messages: Array<{ role: string; content: string }> = [];
+type ChatContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } };
+
+interface ChatMessage {
+  role: string;
+  content: string | ChatContentPart[];
+}
+
+function buildMessages(request: TextGenerationRequest): ChatMessage[] {
+  const messages: ChatMessage[] = [];
 
   if (request.systemInstruction) {
     messages.push({ role: 'system', content: request.systemInstruction });
   }
 
-  messages.push({ role: 'user', content: request.prompt });
+  const reference = request.referenceImages?.[0];
+
+  messages.push({
+    role: 'user',
+    content: reference
+      ? [
+          { type: 'text', text: request.prompt },
+          {
+            type: 'image_url',
+            image_url: {
+              url: `data:${reference.mimeType};base64,${reference.data.toString('base64')}`,
+            },
+          },
+        ]
+      : request.prompt,
+  });
 
   return messages;
 }
