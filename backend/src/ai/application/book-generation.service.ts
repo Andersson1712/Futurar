@@ -6,6 +6,7 @@ import { JOB_REPOSITORY } from '../../jobs/job.repository';
 import type { JobRepository } from '../../jobs/job.repository';
 import { PROFILE_SETTINGS_PROVIDER } from '../../profiles/profile-settings.provider';
 import type { ProfileSettingsProvider } from '../../profiles/profile-settings.provider';
+import { ProtagonistPhotosService } from '../../protagonist-photos/protagonist-photos.service';
 import { BookOutputValidator } from './book-output.validator';
 import type {
   BookGenerationCommand,
@@ -26,6 +27,9 @@ export class BookGenerationService implements BookGenerationUseCase {
     @Optional()
     @Inject(PROFILE_SETTINGS_PROVIDER)
     private readonly profileSettings?: ProfileSettingsProvider,
+    @Optional()
+    @Inject(ProtagonistPhotosService)
+    private readonly protagonistPhotos?: ProtagonistPhotosService,
   ) {}
 
   async requestGeneration(
@@ -37,6 +41,29 @@ export class BookGenerationService implements BookGenerationUseCase {
         : {};
     const audience = command.audience ?? defaults.audience ?? 'child';
     this.validator.assertInputAllowed(command, audience);
+
+    if (command.protagonistPhotoId) {
+      if (!this.protagonistPhotos) {
+        throw new AiErrorException(
+          503,
+          'PROVIDER_UNAVAILABLE',
+          'Protagonist photos are unavailable',
+        );
+      }
+
+      const photo = await this.protagonistPhotos.resolveActivePhoto(
+        command.userId,
+        command.protagonistPhotoId,
+      );
+
+      if (!photo.sheetPath?.trim()) {
+        throw new AiErrorException(
+          422,
+          'VALIDATION_ERROR',
+          'Protagonist photo has no character sheet; generate the character sheet first',
+        );
+      }
+    }
 
     const job = await this.jobs.create({
       userId: command.userId,

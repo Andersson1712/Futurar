@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PinoLogger } from 'nestjs-pino';
 import { AiController } from './ai.controller';
@@ -111,6 +111,7 @@ import { RoutingTextGenerator } from './application/routing-text.generator';
 import { RoutingImageGenerator } from './application/routing-image.generator';
 import { BooksNarrationService } from '../books/books-narration.service';
 import { BooksNarrationController } from '../books/books-narration.controller';
+import { ProtagonistPhotosModule } from '../protagonist-photos/protagonist-photos.module';
 import { TEACHER_AI_SETTINGS_REPOSITORY } from './application/teacher-ai-settings.repository';
 import type { TeacherAiSettingsRepository } from './application/teacher-ai-settings.repository';
 import { InMemoryTeacherAiSettingsRepository } from './application/in-memory-teacher-ai-settings.repository';
@@ -132,6 +133,7 @@ import {
     DesignsModule,
     PresentationsModule,
     ProfilesModule,
+    forwardRef(() => ProtagonistPhotosModule),
   ],
   controllers: [
     AiController,
