@@ -80,6 +80,18 @@ describe('StudentEditor protagonist module (SPEC-040 S5)', () => {
           { status: 201 },
         );
       }),
+      http.post(
+        `${API_BASE}/api/v1/protagonist-photos/:id/character-sheet`,
+        () =>
+          HttpResponse.json(
+            {
+              statusCode: 503,
+              code: 'PROVIDER_UNAVAILABLE',
+              message: 'AI provider unavailable',
+            },
+            { status: 503 },
+          ),
+      ),
     );
 
     await openProtagonistTab();
@@ -108,7 +120,7 @@ describe('StudentEditor protagonist module (SPEC-040 S5)', () => {
     fireEvent.click(uploadButton);
 
     expect(
-      await screen.findByText(t('protagonist.uploadSuccess')),
+      await screen.findByText(t('protagonist.errorGeneric')),
     ).toBeInTheDocument();
     expect(uploads).toBe(1);
     expect(
@@ -116,6 +128,150 @@ describe('StudentEditor protagonist module (SPEC-040 S5)', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByAltText(t('protagonist.previewAlt')),
+    ).toBeInTheDocument();
+  });
+
+  it('analyzes the photo and generates the sheet automatically after upload', async () => {
+    let sheetCalls = 0;
+    let savedTraits = 0;
+    let sheetBuilt = false;
+    const pendingPhoto = {
+      ...SAMPLE_PROTAGONIST_PHOTO,
+      status: 'active',
+      traits: null,
+      sheetPath: null,
+    };
+    const sheetReady = {
+      ...pendingPhoto,
+      status: 'sheet_ready',
+      traits: SAMPLE_TRAITS,
+      sheetPath: 'users/teacher-1/profiles/student-1/character-sheet.png',
+      sheetPreviewUrl: 'https://signed.example/character-sheet.png',
+      photoPreviewUrl: null,
+    };
+
+    server.use(
+      http.get(`${API_BASE}/api/v1/protagonist-photos`, () =>
+        HttpResponse.json([]),
+      ),
+      http.get(`${API_BASE}/api/v1/protagonist-photos/:id`, () =>
+        HttpResponse.json(sheetBuilt ? sheetReady : pendingPhoto),
+      ),
+      http.put(
+        `${API_BASE}/api/v1/protagonist-photos/:id/traits`,
+        () => {
+          savedTraits += 1;
+          return HttpResponse.json(pendingPhoto);
+        },
+      ),
+      http.post(
+        `${API_BASE}/api/v1/protagonist-photos/:id/character-sheet`,
+        () => {
+          sheetCalls += 1;
+          sheetBuilt = true;
+          return HttpResponse.json({
+            sheetPath: sheetReady.sheetPath,
+            traits: SAMPLE_TRAITS,
+            source: 'photo-sheet',
+          });
+        },
+      ),
+    );
+
+    await openProtagonistTab();
+
+    fireEvent.change(screen.getByLabelText(t('protagonist.fileLabel')), {
+      target: {
+        files: [new File(['png'], 'ana.png', { type: 'image/png' })],
+      },
+    });
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: t('protagonist.consentLabel') }),
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: t('protagonist.upload') }),
+    );
+
+    expect(
+      await screen.findByText(t('protagonist.sheetReady')),
+    ).toBeInTheDocument();
+    expect(sheetCalls).toBe(1);
+    expect(savedTraits).toBe(0);
+    expect(
+      (
+        screen.getByLabelText(t('protagonist.hairColor')) as HTMLInputElement
+      ).value,
+    ).toBe('Negro');
+    expect(
+      screen.getByAltText(t('protagonist.sheetPreviewAlt')),
+    ).toBeInTheDocument();
+  });
+
+  it('lets the AI analyze the photo and build the sheet with an empty traits form', async () => {
+    let sheetCalls = 0;
+    let savedTraits = 0;
+    let sheetBuilt = false;
+    const pendingPhoto = {
+      ...SAMPLE_PROTAGONIST_PHOTO,
+      status: 'active',
+      traits: null,
+      sheetPath: null,
+    };
+    const sheetReady = {
+      ...pendingPhoto,
+      status: 'sheet_ready',
+      traits: SAMPLE_TRAITS,
+      sheetPath: 'users/teacher-1/profiles/student-1/character-sheet.png',
+      sheetPreviewUrl: 'https://signed.example/character-sheet.png',
+      photoPreviewUrl: null,
+    };
+
+    server.use(
+      http.get(`${API_BASE}/api/v1/protagonist-photos`, () =>
+        HttpResponse.json([pendingPhoto]),
+      ),
+      http.get(`${API_BASE}/api/v1/protagonist-photos/:id`, () =>
+        HttpResponse.json(sheetBuilt ? sheetReady : pendingPhoto),
+      ),
+      http.put(
+        `${API_BASE}/api/v1/protagonist-photos/:id/traits`,
+        () => {
+          savedTraits += 1;
+          return HttpResponse.json(pendingPhoto);
+        },
+      ),
+      http.post(
+        `${API_BASE}/api/v1/protagonist-photos/:id/character-sheet`,
+        () => {
+          sheetCalls += 1;
+          sheetBuilt = true;
+          return HttpResponse.json({
+            sheetPath: sheetReady.sheetPath,
+            traits: SAMPLE_TRAITS,
+            source: 'photo-sheet',
+          });
+        },
+      ),
+    );
+
+    await openProtagonistTab();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: t('protagonist.generateSheet') }),
+    );
+
+    expect(
+      await screen.findByText(t('protagonist.sheetReady')),
+    ).toBeInTheDocument();
+    expect(sheetCalls).toBe(1);
+    expect(savedTraits).toBe(0);
+    expect(
+      (
+        screen.getByLabelText(t('protagonist.hairColor')) as HTMLInputElement
+      ).value,
+    ).toBe('Negro');
+    expect(
+      screen.getByAltText(t('protagonist.sheetPreviewAlt')),
     ).toBeInTheDocument();
   });
 

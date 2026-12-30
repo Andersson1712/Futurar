@@ -283,6 +283,9 @@ export const TRANSLATIONS = {
   'protagonist.previewAlt': 'Vista previa de la foto del estudiante',
   'protagonist.retentionNotice': 'La foto original se borra el {dateTime}.',
   'protagonist.traitsTitle': 'Rasgos del personaje',
+  'protagonist.traitsOptionalHint':
+    'La IA completa estos rasgos al analizar la foto. Podés ajustarlos si algo no coincide y volver a generar la hoja.',
+  'protagonist.sheetPreviewAlt': 'Hoja de personaje generada',
   'protagonist.hairColor': 'Color de pelo',
   'protagonist.hairStyle': 'Peinado',
   'protagonist.skinTone': 'Tono de piel',
@@ -300,8 +303,10 @@ export const TRANSLATIONS = {
   'protagonist.maxLengthHint': 'Hasta 80 caracteres',
   'protagonist.saveTraits': 'Guardar rasgos',
   'protagonist.traitsSaved': 'Rasgos guardados.',
-  'protagonist.generateSheet': 'Generar hoja de personaje',
+  'protagonist.generateSheet': 'Analizar con IA y generar hoja de personaje',
   'protagonist.generatingSheet': 'Generando hoja de personaje...',
+  'protagonist.analyzingSheet':
+    'Analizando la foto con IA y generando la hoja de personaje...',
   'protagonist.sheetReady':
     'Hoja de personaje lista. La foto original ya se eliminó.',
   'protagonist.delete': 'Borrar foto ahora',
