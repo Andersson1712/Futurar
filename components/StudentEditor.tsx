@@ -374,6 +374,22 @@ function formatProtagonistDateTime(value: string): string {
     }
 }
 
+function hasTraitValues(traits: ProtagonistTraitsDto): boolean {
+    return (
+        [
+            traits.hairColor,
+            traits.hairStyle,
+            traits.skinTone,
+            traits.eyeColor,
+            traits.glasses,
+            traits.freckles,
+            traits.clothingHints,
+            traits.distinguishingFeatures,
+        ].some((value) => value.trim().length > 0) ||
+        traits.assistiveDevices.length > 0
+    );
+}
+
 function normalizeTraitsForCompare(traits: ProtagonistTraitsDto): string {
     return JSON.stringify({
         hairColor: traits.hairColor.trim(),
@@ -498,12 +514,15 @@ const ProtagonistPanel: React.FC<{ profileId: string }> = ({ profileId }) => {
         setStatus(t('protagonist.uploading'));
         setUploadProgress(15);
 
+        let uploadedId = '';
+
         try {
             const uploaded = await uploadProtagonistPhoto({
                 profileId,
                 photo: selectedFile,
                 consentAccepted: true,
             });
+            uploadedId = uploaded.photoId;
             setUploadProgress(75);
 
             let detail: ProtagonistPhotoPayload = {
@@ -530,8 +549,15 @@ const ProtagonistPanel: React.FC<{ profileId: string }> = ({ profileId }) => {
         } catch (err) {
             handleFeatureError(err);
             setStatus(null);
+            return;
         } finally {
             setIsUploading(false);
+        }
+
+        // SPEC-040: the AI analyzes the photo and builds the canonical sheet;
+        // the adult never types traits by hand.
+        if (uploadedId) {
+            await runSheetGeneration(uploadedId);
         }
     };
 
@@ -572,41 +598,35 @@ const ProtagonistPanel: React.FC<{ profileId: string }> = ({ profileId }) => {
         }
     };
 
-    const handleGenerateSheet = async () => {
-        const id = protagonistPhotoId(photo);
-        if (!id || isGeneratingSheet || featureDisabled) return;
-
+    const runSheetGeneration = async (photoId: string) => {
         setIsGeneratingSheet(true);
         setError(null);
+        setStatus(t('protagonist.analyzingSheet'));
+
         try {
-            const currentTraits = photo?.traits;
-            const needsSave =
-                !currentTraits ||
-                normalizeTraitsForCompare(currentTraits) !==
-                    normalizeTraitsForCompare(traits);
-            if (needsSave) {
-                setIsSavingTraits(true);
-                try {
-                    const updated = await updateProtagonistTraits(id, traits);
-                    setPhoto(updated);
-                } finally {
-                    setIsSavingTraits(false);
-                }
+            const sheet = await generateCharacterSheet(photoId);
+            let detail: ProtagonistPhotoPayload | null = null;
+
+            try {
+                detail = await getProtagonistPhoto(photoId);
+            } catch {
+                detail = null;
             }
 
-            const sheet = await generateCharacterSheet(id);
-            setPhoto((prev) =>
-                prev
-                    ? {
-                          ...prev,
-                          status: 'ready',
-                          sheetPath: sheet.sheetPath,
-                          traits: sheet.traits,
-                          photoPreviewUrl: null,
-                          previewUrl: null,
-                      }
-                    : prev,
-            );
+            setPhoto((prev) => {
+                const base = detail ?? prev;
+
+                if (!base) return base;
+
+                return {
+                    ...base,
+                    status: 'ready',
+                    sheetPath: sheet.sheetPath,
+                    traits: sheet.traits,
+                    photoPreviewUrl: detail ? base.photoPreviewUrl : null,
+                    previewUrl: detail ? base.previewUrl : null,
+                };
+            });
             setTraits({
                 ...EMPTY_PROTAGONIST_TRAITS,
                 ...sheet.traits,
@@ -615,9 +635,42 @@ const ProtagonistPanel: React.FC<{ profileId: string }> = ({ profileId }) => {
             setStatus(t('protagonist.sheetReady'));
         } catch (err) {
             handleFeatureError(err);
+            setStatus(null);
         } finally {
             setIsGeneratingSheet(false);
         }
+    };
+
+    const handleGenerateSheet = async () => {
+        const id = protagonistPhotoId(photo);
+        if (!id || isGeneratingSheet || isSavingTraits || featureDisabled) {
+            return;
+        }
+
+        // Only persist manual edits. With an empty/unedited form the backend
+        // analyzes the photo and generates the sheet on its own.
+        const currentTraits = photo?.traits;
+        const manualEdited =
+            hasTraitValues(traits) &&
+            (!currentTraits ||
+                normalizeTraitsForCompare(currentTraits) !==
+                    normalizeTraitsForCompare(traits));
+
+        if (manualEdited) {
+            setIsSavingTraits(true);
+            setError(null);
+            try {
+                const updated = await updateProtagonistTraits(id, traits);
+                setPhoto(updated);
+            } catch (err) {
+                handleFeatureError(err);
+                return;
+            } finally {
+                setIsSavingTraits(false);
+            }
+        }
+
+        await runSheetGeneration(id);
     };
 
     const handleConfirmDelete = async () => {
@@ -791,7 +844,17 @@ const ProtagonistPanel: React.FC<{ profileId: string }> = ({ profileId }) => {
                                 </div>
                             )}
 
-                            {photo?.expiresAt && (
+                            {photo?.sheetPreviewUrl && (
+                                <div className="overflow-hidden rounded-xl border border-border-accent bg-white p-2">
+                                    <img
+                                        src={photo.sheetPreviewUrl}
+                                        alt={t('protagonist.sheetPreviewAlt')}
+                                        className="mx-auto max-h-64 rounded-lg object-contain"
+                                    />
+                                </div>
+                            )}
+
+                            {photo?.expiresAt && !photo.sheetPath && (
                                 <p
                                     role="status"
                                     className="rounded-xl border border-blue-500/30 bg-blue-500/10 p-3 text-sm text-blue-200"
@@ -807,9 +870,12 @@ const ProtagonistPanel: React.FC<{ profileId: string }> = ({ profileId }) => {
 
                         {photo && (
                             <div className="mt-6 border-t border-border-accent pt-5">
-                                <h3 className="mb-4 text-base font-bold">
+                                <h3 className="mb-2 text-base font-bold">
                                     {t('protagonist.traitsTitle')}
                                 </h3>
+                                <p className="mb-4 text-sm text-gray-400">
+                                    {t('protagonist.traitsOptionalHint')}
+                                </p>
                                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                                     {(
                                         [
